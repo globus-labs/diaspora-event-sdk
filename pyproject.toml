@@ -27,6 +27,7 @@ classifiers = [
 
 [project.urls]
 Repository = "https://github.com/globus-labs/diaspora-event-sdk"
+Changelog = "https://github.com/globus-labs/diaspora-event-sdk/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 test = [
