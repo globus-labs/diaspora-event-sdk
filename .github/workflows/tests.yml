@@ -2,7 +2,7 @@ name: tests
 
 on:
   push:
-    branches: [main, rebuild]
+    branches: [main]
   pull_request:
   schedule:
     - cron: '0 0 * * *'
@@ -51,7 +51,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: haochenpan/diaspora-service
-          ref: rebuild
           path: service
 
       # The service needs this Python, whichever the SDK is tested in.
