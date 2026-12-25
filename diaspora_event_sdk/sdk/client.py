@@ -1,6 +1,7 @@
 """The Client, which calls the web service of Octopus."""
 
 import base64
+import copy
 import functools
 import json
 import os
@@ -25,6 +26,13 @@ class WebAPIError(globus_sdk.GlobusAPIError):
         code: The code of the error, or None if no route has answered.
         message: The sentence that explains the error.
     """
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Lets a worker process return the error, without the user's token."""
+        response = copy.copy(self._underlying_response)
+        response.request = response.request.copy()
+        response.request.headers['Authorization'] = 'Bearer'
+        return type(self), (response,)
 
 
 class _ProgramAuthorizer(globus_sdk.ClientCredentialsAuthorizer):

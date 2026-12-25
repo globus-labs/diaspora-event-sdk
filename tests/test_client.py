@@ -3,6 +3,7 @@
 import concurrent.futures
 import io
 import pathlib
+import pickle
 import time
 
 import globus_sdk
@@ -121,6 +122,20 @@ def test_read_sends_its_arguments(person: diaspora_event_sdk.Client) -> None:
         match=[responses.matchers.query_param_matcher(query)],
     )
     assert person.read(topic, 0, 'latest', 5000, 'binary') == ([], 7)
+
+
+@responses.activate
+def test_error_can_be_pickled(person: diaspora_event_sdk.Client) -> None:
+    body = {'code': 'NOT_FOUND', 'message': 'There is no such topic.'}
+    responses.get(TOPICS, status=404, json=body)
+    with pytest.raises(diaspora_event_sdk.WebAPIError) as raised:
+        person.list_topics()
+    pickled = pickle.dumps(raised.value)
+    assert f'token for {SERVICE_ID}'.encode() not in pickled
+    error = pickle.loads(pickled)
+    assert (error.http_status, error.code) == (404, 'NOT_FOUND')
+    assert error.message == 'There is no such topic.'
+    assert str(error) == str(raised.value)
 
 
 def test_nan_is_refused(person: diaspora_event_sdk.Client) -> None:
