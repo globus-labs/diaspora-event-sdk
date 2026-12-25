@@ -26,17 +26,19 @@ USER = '1f0c3a52-8d1b-4c7e-9a44-456789abcdef'
 
 
 @pytest.fixture
-def storage(
+def person(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
-) -> globus_sdk.token_storage.SQLiteTokenStorage:
-    """The login of a person, as SDK 0.4.7 and later store it."""
-    monkeypatch.setenv('DIASPORA_USER_DIR', str(tmp_path))
-    for name in ('URL', 'CLIENT_ID', 'CLIENT_SECRET'):
-        monkeypatch.delenv(f'DIASPORA_SDK_{name}', raising=False)
-    found = globus_sdk.token_storage.SQLiteTokenStorage(
-        tmp_path / 'storage.db', namespace='user/production'
+) -> diaspora_event_sdk.Client:
+    """A person whose login is stored, as by SDK 0.4.7 and later."""
+    monkeypatch.setenv('HOME', str(tmp_path))
+    for name in ('USER_DIR', 'SDK_URL', 'SDK_CLIENT_SECRET'):
+        monkeypatch.delenv(f'DIASPORA_{name}', raising=False)
+    folder = tmp_path / '.diaspora'
+    folder.mkdir()
+    storage = globus_sdk.token_storage.SQLiteTokenStorage(
+        folder / 'storage.db', namespace='user/production'
     )
-    found.store_token_data_by_resource_server(
+    storage.store_token_data_by_resource_server(
         {
             server: globus_sdk.token_storage.TokenStorageData(
                 resource_server=server,
@@ -50,7 +52,7 @@ def storage(
             for server, scope in SCOPES.items()
         }
     )
-    return found
+    return diaspora_event_sdk.Client()
 
 
 def _with(token: str) -> object:
@@ -58,14 +60,6 @@ def _with(token: str) -> object:
     return responses.matchers.header_matcher(
         {'Authorization': f'Bearer {token}'}
     )
-
-
-@pytest.fixture
-def person(
-    storage: globus_sdk.token_storage.SQLiteTokenStorage,
-) -> diaspora_event_sdk.Client:
-    """A person who has signed in before."""
-    return diaspora_event_sdk.Client()
 
 
 @responses.activate
