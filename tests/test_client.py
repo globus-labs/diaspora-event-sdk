@@ -1,5 +1,6 @@
 """What the Client sends to the web service and to Globus."""
 
+import io
 import pathlib
 import time
 
@@ -64,13 +65,7 @@ def person(
     storage: globus_sdk.token_storage.SQLiteTokenStorage,
 ) -> diaspora_event_sdk.Client:
     """A person who has signed in before."""
-    with responses.RequestsMock() as globus:
-        globus.get(
-            f'{GLOBUS}/userinfo',
-            json={'sub': USER},
-            match=[_with('token for auth.globus.org')],
-        )
-        return diaspora_event_sdk.Client()
+    return diaspora_event_sdk.Client()
 
 
 @responses.activate
@@ -78,8 +73,23 @@ def test_stored_login_is_found(person: diaspora_event_sdk.Client) -> None:
     responses.get(
         TOPICS, json={'topics': []}, match=[_with(f'token for {SERVICE_ID}')]
     )
-    assert person.namespace == 'ns-456789abcdef'
     assert person.list_topics() == []
+    responses.get(
+        f'{GLOBUS}/userinfo',
+        json={'sub': USER},
+        match=[_with('token for auth.globus.org')],
+    )
+    assert person.namespace == 'ns-456789abcdef'
+
+
+def test_login_starts_at_once(
+    storage: globus_sdk.token_storage.SQLiteTokenStorage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    storage.remove_token_data(SERVICE_ID)
+    monkeypatch.setattr('sys.stdin', io.StringIO())  # nobody enters a code
+    with pytest.raises(EOFError):
+        diaspora_event_sdk.Client()
 
 
 @responses.activate
@@ -105,14 +115,15 @@ def test_expired_token_is_renewed(person: diaspora_event_sdk.Client) -> None:
 def test_failed_request_is_not_repeated(
     person: diaspora_event_sdk.Client,
 ) -> None:
-    records = f'{TOPICS}/ns-456789abcdef.readings/records'
+    topic = 'ns-456789abcdef.readings'
+    records = f'{TOPICS}/{topic}/records'
     responses.post(records, status=502)
     with pytest.raises(diaspora_event_sdk.WebAPIError) as error:
-        person.produce('readings', 1)
+        person.produce(topic, 1)
     assert (error.value.http_status, error.value.code) == (502, None)
     responses.replace(responses.POST, records, body=requests.ConnectionError())
     with pytest.raises(globus_sdk.NetworkError):
-        person.produce('readings', 1)
+        person.produce(topic, 1)
     responses.assert_call_count(records, 2)
 
 

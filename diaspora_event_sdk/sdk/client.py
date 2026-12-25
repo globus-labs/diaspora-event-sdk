@@ -1,6 +1,7 @@
 """The Client, which calls the web service of Octopus."""
 
 import base64
+import functools
 import os
 from typing import Any, ClassVar, Literal
 
@@ -20,12 +21,11 @@ _SCOPE = f'https://auth.globus.org/scopes/{_SERVICE_ID}/action_all'
 
 
 class WebAPIError(globus_sdk.GlobusAPIError):
-    """A call that the web service refused, or could not finish.
+    """A call that failed. It is a globus_sdk.GlobusAPIError.
 
     Attributes:
-        http_status: The HTTP status, such as 404.
-        code: The code of the error, such as 'NOT_FOUND', or None if the reply
-            does not come from Octopus.
+        http_status: The HTTP status.
+        code: The code of the error, or None if no route has answered.
         message: The sentence that explains the error.
     """
 
@@ -48,8 +48,7 @@ class _ProgramAuthorizer(globus_sdk.ClientCredentialsAuthorizer):
 class Client(globus_sdk.BaseClient):
     """Calls the web service as the user who is signed in with Globus.
 
-    The first Client on a machine prints a link to sign in. Later ones find
-    that sign-in, until logout() ends it.
+    Creating a Client signs the user in, and logout() signs them out.
 
         client = Client()
         client.create_topic('readings')
@@ -58,15 +57,10 @@ class Client(globus_sdk.BaseClient):
 
     A topic or a group goes by its full name, such as
     'ns-456789abcdef.readings'. A name with no namespace is in the user's
-    default one, so 'readings' is enough there.
+    default one.
 
     A call that fails raises WebAPIError, and is not repeated. A failed
     produce() may have written its records.
-
-    Attributes:
-        namespace: The user's default namespace, such as 'ns-456789abcdef'.
-        subject_openid: The user's Globus identity ID. Others need it to share
-            a topic with this user.
     """
 
     resource_server = _SERVICE_ID
@@ -81,23 +75,34 @@ class Client(globus_sdk.BaseClient):
     ) -> None:
         """Signs in, by default as the user of get_globus_app().
 
-        Args:
-            app: An app of globus-sdk to sign in with.
-            authorizer: An authorizer of globus-sdk to use in place of an app.
+        An app or an authorizer of globus-sdk signs in another way. With a
+        token for Octopus alone, use full names, since only a token for Globus
+        can tell who the user is.
         """
         if not app and not authorizer:
             app = globus_app.get_globus_app()
-        url = os.environ.get('DIASPORA_SDK_URL', _URL) + '/api/v4'
         if isinstance(app, globus_sdk.ClientApp) and not authorizer:
             # A program. Its ID as a Globus client is also its ID as a user.
-            login = _ProgramAuthorizer(app._login_client, _SCOPE)
-            super().__init__(base_url=url, authorizer=login)
             self.subject_openid = str(app.client_id)
-        else:
-            super().__init__(base_url=url, app=app, authorizer=authorizer)
-            globus = globus_sdk.AuthClient(app=app, authorizer=authorizer)
-            self.subject_openid = globus.userinfo()['sub']
-        self.namespace = 'ns-' + self.subject_openid.replace('-', '')[-12:]
+            authorizer = _ProgramAuthorizer(app._login_client, _SCOPE)
+            app = None
+        url = os.environ.get('DIASPORA_SDK_URL', _URL)
+        super().__init__(
+            base_url=f'{url}/api/v4', app=app, authorizer=authorizer
+        )
+        self._globus = globus_sdk.AuthClient(app=app, authorizer=authorizer)
+        if app:
+            app.login()  # does nothing if a login is stored
+
+    @functools.cached_property
+    def namespace(self) -> str:
+        """The user's default namespace."""
+        return 'ns-' + self.subject_openid.replace('-', '')[-12:]
+
+    @functools.cached_property
+    def subject_openid(self) -> str:
+        """The user's Globus identity ID."""
+        return str(self._globus.userinfo()['sub'])
 
     def _register_standard_retry_checks(
         self, retry_config: globus_sdk.transport.RetryConfig
@@ -114,12 +119,9 @@ class Client(globus_sdk.BaseClient):
     def create_key(self) -> dict[str, Any]:
         """Returns a new access key, and the addresses of Kafka.
 
-        Only a Kafka client from outside the SDK needs this. The key ends by
-        itself after 15 minutes.
-
-        Returns:
-            A dictionary with access_key, secret_key, session_token, expires_at
-            in seconds since 1970, and bootstrap_servers.
+        They are access_key, secret_key, session_token, expires_at in seconds
+        since 1970, and bootstrap_servers. Only a Kafka client from outside the
+        SDK needs them. The key ends by itself after 15 minutes.
         """
         key: dict[str, Any] = self.post('/key').data
         return key
@@ -127,8 +129,7 @@ class Client(globus_sdk.BaseClient):
     def list_namespaces(self) -> list[dict[str, str]]:
         """Returns the namespaces that the user may use.
 
-        Returns:
-            The name and the access of each: 'read', 'write' or 'owner'.
+        Each has a name and an access: 'read', 'write' or 'owner'.
         """
         found: list[dict[str, str]] = self.get('/namespaces')['namespaces']
         return found
@@ -136,24 +137,21 @@ class Client(globus_sdk.BaseClient):
     def create_namespace(self, namespace: str) -> None:
         """Creates a namespace, unless it exists.
 
-        Args:
-            namespace: 3 to 32 lowercase letters, digits or '-'.
+        Its name has 3 to 32 lowercase letters, digits or '-'.
         """
         self.put(f'/namespaces/{namespace}')
 
     def delete_namespace(self, namespace: str) -> None:
-        """Deletes an empty namespace, with its permissions.
+        """Deletes an empty namespace.
 
-        The default namespace stays, and only loses its permissions.
+        The default one stays, and only loses its permissions.
         """
         self.delete(f'/namespaces/{namespace}')
 
     def list_topics(self) -> list[dict[str, Any]]:
         """Returns the topics that the user may use.
 
-        Returns:
-            The name, num_partitions and access of each. The access is 'read',
-            'write' or 'owner'.
+        Each has a name, num_partitions, and an access like a namespace.
         """
         found: list[dict[str, Any]] = self.get('/topics')['topics']
         return found
@@ -163,11 +161,8 @@ class Client(globus_sdk.BaseClient):
     ) -> None:
         """Creates a topic, or adds partitions to it.
 
-        Args:
-            topic: The name of the topic.
-            num_partitions: How many partitions it gets. Without a number, a new
-                topic gets one, and an existing topic stays as it is. A topic
-                cannot lose partitions.
+        Without a number, a new topic gets one partition, and an existing topic
+        stays as it is. A topic cannot lose partitions.
         """
         self.put(
             f'/topics/{self._full_name(topic)}',
@@ -177,9 +172,8 @@ class Client(globus_sdk.BaseClient):
     def describe_topic(self, topic: str) -> list[dict[str, int]]:
         """Returns the offsets and the number of records in each partition.
 
-        Returns:
-            The partition, earliest, latest and num_records of each. The next
-            record gets the offset latest.
+        They are partition, earliest, latest and num_records. The next record
+        gets the offset latest.
         """
         reply = self.get(f'/topics/{self._full_name(topic)}')
         found: list[dict[str, int]] = reply['partitions']
@@ -203,11 +197,8 @@ class Client(globus_sdk.BaseClient):
     ) -> None:
         """Lets another user use every topic in a namespace.
 
-        Args:
-            namespace: The name of the namespace.
-            user: The Globus identity ID of the other user, which is their
-                client.subject_openid.
-            access: What they may do. 'write' includes 'read'.
+        The user is a Globus identity ID, which is their client.subject_openid.
+        With 'write' they can also read.
         """
         self.put(
             f'/namespaces/{namespace}/permissions/{user}',
@@ -223,8 +214,7 @@ class Client(globus_sdk.BaseClient):
     ) -> list[dict[str, str]]:
         """Returns who a namespace is shared with.
 
-        Returns:
-            The user and the access of each permission.
+        Each permission has a user and an access.
         """
         reply = self.get(f'/namespaces/{namespace}/permissions')
         found: list[dict[str, str]] = reply['permissions']
@@ -235,11 +225,8 @@ class Client(globus_sdk.BaseClient):
     ) -> None:
         """Lets another user use a topic.
 
-        Args:
-            topic: The name of the topic. The other user needs its full name.
-            user: The Globus identity ID of the other user, which is their
-                client.subject_openid.
-            access: What they may do. 'write' includes 'read'.
+        The arguments are like those of share_namespace(). The other user needs
+        the full name of the topic.
         """
         self.put(
             f'/topics/{self._full_name(topic)}/permissions/{user}',
@@ -253,8 +240,7 @@ class Client(globus_sdk.BaseClient):
     def list_topic_permissions(self, topic: str) -> list[dict[str, str]]:
         """Returns who a topic is shared with.
 
-        Returns:
-            The user and the access of each permission.
+        Each permission has a user and an access.
         """
         reply = self.get(f'/topics/{self._full_name(topic)}/permissions')
         found: list[dict[str, str]] = reply['permissions']
@@ -271,18 +257,10 @@ class Client(globus_sdk.BaseClient):
     ) -> dict[str, int]:
         """Writes a record, and returns its partition and offset.
 
-        The arguments are those of kafka-python's KafkaProducer.send().
-
-        Args:
-            topic: The name of the topic.
-            value: Bytes, or anything that JSON can hold. NaN is not JSON, so
-                use None.
-            key: Text, bytes, or anything else that JSON can hold. Records with
-                the same key go to the same partition.
-            headers: Names with values.
-            partition: Where the record goes. By default the key decides.
-            timestamp_ms: The time of the record in milliseconds since 1970, by
-                default now. Kafka deletes records by this time.
+        The arguments are those of kafka-python's KafkaProducer.send(). A value
+        or a key is bytes, or anything that JSON can hold, which excludes NaN.
+        A key that is a str is written as text, and not as JSON. Kafka deletes
+        old records by their timestamp.
         """
         record = {
             'value': value,
@@ -298,14 +276,8 @@ class Client(globus_sdk.BaseClient):
     ) -> list[dict[str, int]]:
         """Writes records, each a dictionary of produce()'s arguments.
 
-        If one of them is not valid, none is written.
-
-        Args:
-            topic: The name of the topic.
-            records: Up to 500, such as [{'value': 1}, {'value': 2}].
-
-        Returns:
-            The partition and offset of each record.
+        Takes up to 500, and returns the partition and offset of each. If one
+        is not valid, none is written.
         """
         reply = self.post(
             f'/topics/{self._full_name(topic)}/records',
@@ -324,21 +296,18 @@ class Client(globus_sdk.BaseClient):
     ) -> tuple[list[fetcher.ConsumerRecord], int]:
         """Returns records from one partition, and the offset to read next.
 
-        Args:
-            topic: The name of the topic.
-            partition: The number of the partition, from 0.
-            offset: Where to start. A read from an offset that Kafka no longer
-                has, or does not have yet, starts at the earliest one.
-            timeout_ms: How long to wait if there is no record yet, up to
-                10,000.
-            value_format: How values come back: 'json' as Python values,
-                'string' as text and 'binary' as bytes. A value that does not
-                fit comes back as text, or as bytes if it is not text. So does
-                every key.
+        There are up to 500 records, of kafka-python's type. Fields that HTTP
+        does not carry are -1 or None. A key is text, or bytes if it is not
+        text.
 
-        Returns:
-            Up to 500 of kafka-python's ConsumerRecord, and the offset for the
-            next call. Fields that HTTP does not carry are -1 or None.
+        Args:
+            topic: The topic to read.
+            partition: The partition to read.
+            offset: Where to start. An offset that has expired, or is past the
+                end, starts at the earliest record.
+            timeout_ms: How long to wait for a first record, up to 10,000.
+            value_format: Whether values are JSON, text or bytes. A value that
+                does not fit comes back like a key.
         """
         topic = self._full_name(topic)
         reply = self.get(
@@ -353,10 +322,7 @@ class Client(globus_sdk.BaseClient):
         return records, reply['next_offset']
 
     def committed(self, group_id: str, topic: str) -> dict[int, int]:
-        """Returns the offset that a group committed in each partition.
-
-        A partition with no commit is not there.
-        """
+        """Returns the offset that a group committed in each partition."""
         reply = self.get(self._offsets_path(group_id, topic))
         return {o['partition']: o['offset'] for o in reply['offsets']}
 
@@ -365,10 +331,7 @@ class Client(globus_sdk.BaseClient):
     ) -> None:
         """Commits a group's offset in each of these partitions.
 
-        Args:
-            group_id: The name of the group.
-            topic: The name of the topic.
-            offsets: The offset to read next in each partition, such as {0: 42}.
+        It is the offset to read next, such as {0: 42} for partition 0.
         """
         body = [{'partition': p, 'offset': o} for p, o in offsets.items()]
         self.post(self._offsets_path(group_id, topic), data={'offsets': body})
@@ -378,10 +341,9 @@ class Client(globus_sdk.BaseClient):
         return f'/consumer-groups/{group}/offsets/{topic}'
 
     def delete_user(self) -> None:
-        """Deletes the user's topics and namespaces, with their permissions.
+        """Deletes the user's topics and namespaces.
 
-        The default namespace stays, empty and shared with nobody. So do the
-        sign-in, and what other users share with this one.
+        The default namespace stays, empty and shared with nobody.
         """
         for topic in self.list_topics():
             if topic['access'] == 'owner':
@@ -393,9 +355,9 @@ class Client(globus_sdk.BaseClient):
     def logout(self) -> None:
         """Ends the Globus sign-in on this machine.
 
-        An open Kafka client goes on until its access key ends, for up to 15
-        minutes. A sign-in with a client secret or an authorizer does not end
-        here, but where it came from.
+        An open Kafka client goes on for up to 15 minutes. A sign-in with a
+        client secret or an authorizer does not end here, but where it came
+        from.
         """
         if self._app:
             self._app.logout()
