@@ -259,8 +259,10 @@ class Client(globus_sdk.BaseClient):
 
         The arguments are those of kafka-python's KafkaProducer.send(). A value
         or a key is bytes, or anything that JSON can hold, which excludes NaN.
-        A key that is a str is written as text, and not as JSON. Kafka deletes
-        a record 7 days after its timestamp, which is now by default.
+        A key that is a str is written as text, and not as JSON.
+
+        Kafka keeps a record for at least 7 days after its timestamp, which is
+        now by default. Put the time of older data into the value.
         """
         record = {
             'value': value,
