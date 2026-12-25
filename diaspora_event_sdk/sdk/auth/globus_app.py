@@ -2,12 +2,30 @@
 
 import os
 import pathlib
-import platform
+import threading
+from collections.abc import Mapping
 
 import globus_sdk
 import globus_sdk.token_storage
 
 _CLIENT_ID = 'c5d4fab4-7f0d-422e-b0c8-5c74329b52fe'  # the SDK's own
+
+
+class _Storage(globus_sdk.token_storage.SQLiteTokenStorage):
+    """Lets several threads renew their token at the same time.
+
+    They share one connection to the database, which only one thread may use at
+    a time. Threads that only read are not locked, since a process that forks
+    in the meantime could hang.
+    """
+
+    _lock = threading.Lock()
+
+    def store_token_data_by_resource_server(
+        self, tokens: Mapping[str, globus_sdk.token_storage.TokenStorageData]
+    ) -> None:
+        with self._lock:
+            super().store_token_data_by_resource_server(tokens)
 
 
 def get_globus_app() -> globus_sdk.GlobusApp:
@@ -20,7 +38,7 @@ def get_globus_app() -> globus_sdk.GlobusApp:
     DIASPORA_SDK_CLIENT_SECRET are set, to the ID and the secret of a Globus
     client. It is then a user of its own, and not the person who runs it.
     """
-    name = platform.node()
+    name = 'diaspora-event-sdk'  # which the sign-in page of Globus shows
     client_secret = os.environ.get('DIASPORA_SDK_CLIENT_SECRET')
     if client_secret:
         return globus_sdk.ClientApp(
@@ -33,9 +51,9 @@ def get_globus_app() -> globus_sdk.GlobusApp:
         os.environ.get('DIASPORA_USER_DIR') or pathlib.Path.home() / '.diaspora'
     )
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    storage = globus_sdk.token_storage.SQLiteTokenStorage(
+    storage = _Storage(
         folder / 'storage.db',
-        namespace='user/production',
+        namespace='user/production',  # as in older releases
         # A Kafka client renews its access key in a thread of its own.
         connect_params={'check_same_thread': False},
     )

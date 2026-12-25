@@ -1,6 +1,7 @@
 """The Client, which calls the web service of Octopus."""
 
 import base64
+import copy
 import functools
 import json
 import os
@@ -12,10 +13,7 @@ from kafka.consumer import fetcher
 
 from diaspora_event_sdk.sdk.auth import globus_app
 
-_URL = (
-    'https://diaspora-web-service.qpp943wkvr7b2.us-east-1'
-    '.cs.amazonlightsail.com'
-)
+_URL = 'https://diaspora-web-service.qpp943wkvr7b2.us-east-1.cs.amazonlightsail.com'
 _SERVICE_ID = '2b9d2f5c-fa32-45b5-875b-b24cd343b917'  # in Globus
 _SCOPE = f'https://auth.globus.org/scopes/{_SERVICE_ID}/action_all'
 
@@ -28,6 +26,13 @@ class WebAPIError(globus_sdk.GlobusAPIError):
         code: The code of the error, or None if no route has answered.
         message: The sentence that explains the error.
     """
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Lets a worker process return the error, without the user's token."""
+        response = copy.copy(self._underlying_response)
+        response.request = response.request.copy()
+        response.request.headers['Authorization'] = 'Bearer'
+        return type(self), (response,)
 
 
 class _ProgramAuthorizer(globus_sdk.ClientCredentialsAuthorizer):
@@ -57,9 +62,12 @@ class Client(globus_sdk.BaseClient):
     'ns-456789abcdef.readings'. A name with no namespace is in the user's
     default one.
 
-    A call that fails raises WebAPIError, or globus_sdk.NetworkError if there
-    was no answer. Both are globus_sdk.GlobusError. A call is not repeated, and
-    a failed produce() may have written its records.
+    Make it in the process that uses it, since it does not survive a fork.
+
+    A call that fails raises WebAPIError, globus_sdk.NetworkError if there was
+    no answer, or globus_sdk.AuthAPIError if Globus no longer accepts the
+    sign-in. All are globus_sdk.GlobusError. A call is not repeated, and a
+    failed produce() may have written its records.
     """
 
     resource_server = _SERVICE_ID
@@ -85,7 +93,7 @@ class Client(globus_sdk.BaseClient):
             self.subject_openid = str(app.client_id)
             authorizer = _ProgramAuthorizer(app._login_client, _SCOPE)
             app = None
-        url = os.environ.get('DIASPORA_SDK_URL', _URL)
+        url = os.environ.get('DIASPORA_SDK_URL', _URL).rstrip('/')
         super().__init__(
             base_url=f'{url}/api/v4', app=app, authorizer=authorizer
         )
@@ -179,7 +187,10 @@ class Client(globus_sdk.BaseClient):
         return found
 
     def delete_topic(self, topic: str) -> None:
-        """Deletes a topic, with its records and permissions."""
+        """Deletes a topic, with its records and permissions.
+
+        Close the topic's Kafka clients first, or they may use a full CPU core.
+        """
         self.delete(f'/topics/{self._full_name(topic)}')
 
     def reset_topic(self, topic: str) -> None:
@@ -282,9 +293,9 @@ class Client(globus_sdk.BaseClient):
         is not valid, none is written.
         """
         body = {'records': [_to_json(**r) for r in records]}
-        # globus-sdk would report NaN as an error of the network.
         reply = self.post(
             f'/topics/{self._full_name(topic)}/records',
+            # globus-sdk would report NaN as an error of the network.
             data=json.dumps(body, allow_nan=False),
             headers={'Content-Type': 'application/json'},
         )
@@ -384,7 +395,7 @@ def _to_json(
     """Returns a record in the JSON of the web service."""
     return {
         'value': _to_data(value),
-        'key': None if key is None else _to_data(key, text='string'),
+        'key': None if key is None else _to_data(key, str_type='string'),
         'headers': [
             {'name': n, 'value': base64.b64encode(v).decode()}
             for n, v in headers or []
@@ -394,11 +405,11 @@ def _to_json(
     }
 
 
-def _to_data(data: Any, text: str = 'json') -> dict[str, Any]:
-    """Returns a key or a value in JSON, with the type to use for a str."""
+def _to_data(data: Any, str_type: str = 'json') -> dict[str, Any]:
+    """Returns a key or a value in JSON. A str gets the type str_type."""
     if isinstance(data, bytes):
         return {'type': 'binary', 'data': base64.b64encode(data).decode()}
-    return {'type': text if isinstance(data, str) else 'json', 'data': data}
+    return {'type': str_type if isinstance(data, str) else 'json', 'data': data}
 
 
 def _to_record(

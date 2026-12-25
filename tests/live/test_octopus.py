@@ -17,9 +17,10 @@ import kafka.errors
 import pytest
 
 import diaspora_event_sdk
-from diaspora_event_sdk import KafkaConsumer, KafkaProducer
 
 Client = diaspora_event_sdk.Client
+KafkaConsumer = diaspora_event_sdk.KafkaConsumer
+KafkaProducer = diaspora_event_sdk.KafkaProducer
 
 pytestmark = pytest.mark.live
 

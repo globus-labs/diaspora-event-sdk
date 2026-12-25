@@ -10,7 +10,7 @@ pip install -U "diaspora-event-sdk>=0.6"
 
 If pip fails, use Python 3.10 or later, and remove a pin such as `kafka-python<3`. Without `>=0.6`, pip may install an old SDK instead.
 
-Your topics, their records and your Globus sign-in stay. Then find the names from your code in the tables. A program that only uses `KafkaConsumer` often needs no change.
+Your topics and their records stay. So does your Globus sign-in, unless it comes from SDK 0.4.6 or older. In that case, run `Client()` once in a terminal, and sign in again. Then find the names from your code in the tables. A program that only uses `KafkaConsumer` often needs no change.
 
 This release also adds namespaces of your own, topics with several partitions, and permissions for other users. The [Octopus Documentation](https://claude.ai/artifact/14swARMreaRy35FJQxDexK) describes them. The new [tutorials](https://github.com/globus-labs/diaspora-event-sdk/tree/main/tutorials) replace the notebooks that came inside the package.
 
@@ -95,7 +95,9 @@ becomes:
 
 ```python
 client = Client()
-offsets = client.committed('my-group', 'my-topic')
+offsets = client.committed('my-http-group', 'my-topic')
+if not offsets:  # the first run goes on where RESTConsumer stopped
+    offsets = client.committed('my-group', 'my-topic')
 records, offsets[0] = client.read(
     'my-topic',
     partition=0,
@@ -104,14 +106,16 @@ records, offsets[0] = client.read(
 )
 for record in records:
     print(record.offset, record.value)
-client.commit('my-group', 'my-topic', offsets)
+client.commit('my-http-group', 'my-topic', offsets)
 ```
+
+Run this program for the first time within 7 days after `RESTConsumer` last ran. Kafka then deletes the offsets of its group, even if you keep committing them over HTTP, and a program without offsets reads the whole topic again. That is also why the new program commits under a name of its own.
 
 | In your code today | Write instead |
 | --- | --- |
 | `record['value']` | `record.value`. A record is a `ConsumerRecord` of kafka-python, and its headers are pairs of a name and bytes. |
 | `format='binary'`, or no `format` | `value_format='binary'`. The default is now `'json'`. A key is text, or bytes if it is not text. |
-| `commit({('my-topic', 0): 41})`, the last offset that you read | `commit('my-group', 'my-topic', {0: 42})`, the next offset to read |
+| `commit({('my-topic', 0): 41})`, the last offset that you read | `commit('my-http-group', 'my-topic', {0: 42})`, the next offset to read |
 | `seek()`, `seek_to_beginning()`, `seek_to_end()` | The argument `offset` of `read()`: a number, `'earliest'` or `'latest'` |
 | `auto_offset_reset='latest'`, or no `auto_offset_reset` | `offset='latest'`. The default is now `'earliest'`. |
 | `auto_commit_enable=True` | `commit()` after each read |
