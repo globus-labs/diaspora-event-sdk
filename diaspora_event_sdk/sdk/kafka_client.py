@@ -81,7 +81,8 @@ class KafkaProducer(kafka.KafkaProducer):
     """kafka-python's KafkaProducer, signed in as the user of Client().
 
     It takes the same arguments, and has the same methods. Values are written
-    as JSON, unless you pass a value_serializer. Topics go by their full names:
+    as JSON, unless you pass a value_serializer. With value_serializer=None,
+    they are bytes. Topics go by their full names:
 
         with KafkaProducer() as producer:
             producer.send('ns-456789abcdef.readings', {'t': 21.5})

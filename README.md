@@ -13,10 +13,10 @@ Octopus, the event fabric of the Diaspora project, lets programs write records t
 ## Installation
 
 ```bash
-pip install -U diaspora-event-sdk
+pip install -U "diaspora-event-sdk>=0.6"
 ```
 
-You need Python 3.10 or later. SDK 0.5.1 and older releases no longer work. If your program was written for one of them, the [changelog](https://github.com/globus-labs/diaspora-event-sdk/blob/main/CHANGELOG.md) says what to change.
+If pip fails, use Python 3.10 or later, and remove a pin such as `kafka-python<3`. Older releases of the SDK no longer work. The [changelog](https://github.com/globus-labs/diaspora-event-sdk/blob/main/CHANGELOG.md) says what to change in your program.
 
 ## First program
 
@@ -40,11 +40,13 @@ with KafkaConsumer(
         print(record.value)  # b'{"t": 21.5}'
 ```
 
-`KafkaProducer` and `KafkaConsumer` are [kafka-python](https://kafka-python.readthedocs.io/)'s own classes, already signed in. A topic keeps its records in one or more partitions, and deletes each record after 7 days. A group saves how far its readers have read, so that the next run continues there. Topics and groups are in a namespace, and `client.namespace` is your default one.
+`KafkaProducer` and `KafkaConsumer` are [kafka-python](https://kafka-python.readthedocs.io/)'s own classes, already signed in. `send()` does not wait. To see whether it worked, call `.get()` on its result. A topic keeps its records in one or more partitions, for at least 7 days. A group saves how far its readers have read, and the next run continues there. Topics and groups are in a namespace, and `client.namespace` is your default one.
+
+If every call fails with an `AuthAPIError`, such as after 6 months without use, run `Client().logout()` and sign in again.
 
 ## Records over HTTP
 
-Kafka clients connect to port 9198, which some networks block. There, write and read with the `Client`, which uses HTTPS:
+Kafka clients connect to port 9198, which some networks block. There, use the `Client`, over HTTPS:
 
 ```python
 from diaspora_event_sdk import Client
@@ -58,20 +60,20 @@ for record in records:
     print(record.key, record.value)  # job-42 {'step': 1, 'loss': 0.52}
 ```
 
-The next read starts at `next_offset`. The `Client` looks for a short name such as `results` in your default namespace. Kafka clients always need the full name.
+`read()` covers one partition, and starts at its oldest record unless you pass `offset=next_offset`. To save the offset for the next run, use `commit()` and `committed()`, as in [records_over_http.ipynb](https://github.com/globus-labs/diaspora-event-sdk/blob/main/diaspora_event_sdk/examples/records_over_http.ipynb). The short name `results` means the topic in your default namespace. Kafka clients need full names.
 
 ## Share a topic
 
-Ask the other person for their `client.subject_openid`, which is their Globus ID. Then let them read your topic. With `'write'` in place of `'read'`, they can also write to it:
+Ask the other person for their `client.subject_openid`, which is their Globus ID. Then let them read your topic, or read and write with `'write'`:
 
 ```python
-client.share_topic('readings', bob_id, 'read')
+client.share_topic('results', bob_id, 'read')
 ```
 
 They use the topic by its full name:
 
 ```python
-records, next_offset = client.read('ns-456789abcdef.readings', partition=0)
+records, next_offset = client.read('ns-456789abcdef.results', partition=0)
 ```
 
 ## Programs that sign themselves in
@@ -83,11 +85,11 @@ export DIASPORA_SDK_CLIENT_ID=...
 export DIASPORA_SDK_CLIENT_SECRET=...
 ```
 
-`Client()`, `KafkaProducer()` and `KafkaConsumer()` then sign in with them. The program is a user of its own, with its own default namespace. To let it use your topic, share the topic with its client ID.
+The program is then a user of its own, with its own default namespace. To let it use your topic, share the topic with its client ID.
 
 ## Workers that get a token
 
-A worker on another machine can also act as you, with a token that you send it. Get the token where you or your program is signed in:
+A worker on another machine can act as you, with a token that you send it. Get the token where you or your program is signed in:
 
 ```python
 from diaspora_event_sdk import Client, get_globus_app
@@ -99,7 +101,7 @@ authorizer = client.authorizer or app.get_authorizer(client.resource_server)
 token = authorizer.get_authorization_header().removeprefix('Bearer ')
 ```
 
-The worker needs only the token and the full name of the topic:
+The worker needs the token and the topic's full name:
 
 ```python
 import globus_sdk
@@ -112,13 +114,12 @@ client.produce('ns-456789abcdef.readings', {'t': 21.5})
 
 - Keep the token secret. Whoever has it can do everything in Octopus that you can.
 - The token ends at `authorizer.expires_at`, in seconds since 1970. For a longer job, sign the worker in with a client ID and a secret.
-- `KafkaProducer` and `KafkaConsumer` do not take a token, so such a worker writes and reads with the `Client`.
+- The Kafka clients do not take a token. Such a worker uses the `Client`.
 
 ## More
 
 - The [Octopus spec](https://claude.ai/artifact/14swARMreaRy35FJQxDexK) describes every method, limit and error, and the HTTP API for other languages.
-- [kafka_clients.ipynb](https://github.com/globus-labs/diaspora-event-sdk/blob/main/diaspora_event_sdk/examples/kafka_clients.ipynb) is a notebook that writes and reads with the Kafka clients.
-- [records_over_http.ipynb](https://github.com/globus-labs/diaspora-event-sdk/blob/main/diaspora_event_sdk/examples/records_over_http.ipynb) is a notebook that does the same over HTTP, and saves where to continue.
+- [kafka_clients.ipynb](https://github.com/globus-labs/diaspora-event-sdk/blob/main/diaspora_event_sdk/examples/kafka_clients.ipynb) and [records_over_http.ipynb](https://github.com/globus-labs/diaspora-event-sdk/blob/main/diaspora_event_sdk/examples/records_over_http.ipynb) are notebooks to run.
 
 ## Acknowledgment
 
@@ -126,4 +127,4 @@ We thank the entire team of the Diaspora Project for their helpful comments and 
 
 ## License
 
-This project is licensed under the [Apache License 2.0](LICENSE).
+This project is licensed under the [Apache License 2.0](https://github.com/globus-labs/diaspora-event-sdk/blob/main/LICENSE).

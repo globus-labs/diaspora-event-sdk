@@ -5,12 +5,12 @@
 Every SDK before 0.6.0 stops working on the day of this release, because the web service of Octopus changes with it. Upgrade first, on every machine that uses Octopus:
 
 ```bash
-pip install -U diaspora-event-sdk
+pip install -U "diaspora-event-sdk>=0.6"
 ```
 
-If your environment pins `kafka-python<3`, remove the pin. With it, pip can keep the old SDK and report no error.
+If pip fails, use Python 3.10 or later, and remove a pin such as `kafka-python<3`. Without `>=0.6`, pip may install an old SDK instead.
 
-Your topics, their records and your Globus sign-in stay. Then find the names from your code in the tables below. A program that only reads with `KafkaConsumer` often needs no change.
+Your topics, their records and your Globus sign-in stay. Then find the names from your code in the tables. A program that only uses `KafkaConsumer` often needs no change.
 
 This release also adds namespaces of your own, topics with several partitions, and permissions for other users. The [Octopus spec](https://claude.ai/artifact/14swARMreaRy35FJQxDexK) describes them.
 
@@ -27,13 +27,14 @@ This release also adds namespaces of your own, topics with several partitions, a
 
 | In your code today | Write instead |
 | --- | --- |
-| `result['status']`, `result['message']` | `try` and `except WebAPIError as error`, with `error.code` and `error.message`. A refused call used to return a dictionary with the status `failure`. It now raises. |
+| `result['status']`, `result['message']` | `try` and `except WebAPIError as error`, with `error.code` and `error.message`. A refused call now raises. It used to return the status `failure`. |
 | `error.error_code`, such as `40403` | `error.code`, such as `'NOT_FOUND'` |
 | `create_user()` | Delete it. A user needs no set-up. |
-| `create_topic(topic)['topics']` | `list_topics()`. `create_topic()` returns nothing. |
+| `register_topic(topic)`, `unregister_topic(topic)`, from SDK 0.4.1 and older | `create_topic(topic)`, `delete_topic(topic)`, which also deletes the records. Kafka clients need the full name, `f'{client.namespace}.{topic}'`. |
+| `create_topic(topic)['topics']`, `list_topics()['topics']` | `list_topics()`, which returns a list. `create_topic()` returns nothing. |
 | `recreate_topic(topic)` | `reset_topic(topic)` |
 | `delete_topic(topic)`, for a topic that may not exist | The same, and catch the `WebAPIError` with the code `NOT_FOUND`. It used to succeed. |
-| `list_namespaces()['namespaces']` | `list_topics()`, which returns the full name of each topic. `list_namespaces()` now returns a list with the name and access of each namespace. |
+| `list_namespaces()['namespaces']` | `list_topics()`, which gives full names. `list_namespaces()` now returns the name and access of each namespace. |
 | `Client(environment)`, `get_globus_app(environment)`, `DIASPORA_SDK_ENVIRONMENT`, `DIASPORA_SCOPE` | Delete them. To use another web service, set `DIASPORA_SDK_URL` to its address. |
 | `DIASPORA_SDK_CLIENT_ID` without a secret | Delete it. It now counts only together with `DIASPORA_SDK_CLIENT_SECRET`. |
 | `client.web_client` | `client`. It is now a `globus_sdk.BaseClient` itself. |
@@ -50,7 +51,7 @@ The SDK no longer repeats a request that failed. If a write fails, look whether 
 | `except RuntimeError` around a Kafka client | `except globus_sdk.GlobusError` for the sign-in, and `except kafka.errors.KafkaError` for Kafka |
 | `NoBrokersAvailable` | `kafka.errors.KafkaTimeoutError` |
 | `kafka_available` | Delete it. kafka-python is always there. |
-| `reliable_client_creation()` | Delete it. A new access key works at once. |
+| `reliable_client_creation()`, `block_until_ready()` | Delete them. A new access key works at once. |
 | `generate_auth_token()`, `MSKTokenProvider`, `get_diaspora_config()` | `KafkaProducer()` and `KafkaConsumer()`, which sign in by themselves |
 | `OCTOPUS_AWS_ACCESS_KEY_ID`, `OCTOPUS_AWS_SECRET_ACCESS_KEY`, `OCTOPUS_BOOTSTRAP_SERVERS` | The reply of `create_key()`. The SDK no longer sets these variables. |
 | `create_key()['endpoint']` | `create_key()['bootstrap_servers']` |
@@ -72,7 +73,7 @@ The SDK no longer repeats a request that failed. If a write fails, look whether 
 | Any other `value_type` or `key_type` | Delete it. The Python type decides, as it did without these arguments. |
 | `reply['partition_id']`, `reply['topic_name']`, `reply['timestamp']` | `reply['partition']`. The reply holds only `partition` and `offset`. |
 | `'id'` in a record of `produce_batch()` | Delete it. The reply has the order of the records. |
-| `reply['successes']`, `reply['failures']` | The reply itself, a list with the `partition` and `offset` of each record. If one record is not valid, the call raises, and none is written. |
+| `reply['successes']`, `reply['failures']` | The reply itself, a list. If one record is not valid, the call raises, and none is written. |
 | A record over 1 MB, or a batch over 4 MiB | `KafkaProducer(max_request_size=8_000_000)` for a large record, and smaller batches |
 | HTTP requests to `/api/v2` or `/api/v3` | The routes under `/api/v4`, in the chapter HTTP API of the spec |
 
