@@ -109,7 +109,7 @@ for record in records:
 client.commit('my-http-group', 'my-topic', offsets)
 ```
 
-Commit under a new name, as here. After 7 days, Kafka deletes the offsets of a group that `RESTConsumer` has used, even if you keep committing them over HTTP. The program would then read the whole topic again.
+Run this program for the first time within 7 days after `RESTConsumer` last ran. Kafka then deletes the offsets of its group, even if you keep committing them over HTTP, and a program without offsets reads the whole topic again. That is also why the new program commits under a name of its own.
 
 | In your code today | Write instead |
 | --- | --- |
