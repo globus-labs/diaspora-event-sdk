@@ -8,53 +8,117 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Python Versions](https://img.shields.io/pypi/pyversions/diaspora-event-sdk.svg)](https://pypi.org/project/diaspora-event-sdk/)
 
+Octopus, the event fabric of the Diaspora project, lets programs write records to Kafka topics in the cloud and read them from anywhere. This package is its Python SDK.
+
 ## Installation
 
 ```bash
-pip install "diaspora-event-sdk[kafka-python]"
+pip install -U diaspora-event-sdk
 ```
 
-The `kafka-python` extra installs kafka-python, which the SDK's `KafkaProducer` and `KafkaConsumer` need. It accepts `kafka-python>=2.1,<3`: release 2.1 or a later 2.x. With kafka-python 3 installed, the SDK still imports, and `KafkaProducer`, `KafkaConsumer` and `reliable_client_creation` raise `ImportError` when called. kafka-python 3 (checked on 3.0.11) does not apply `allow_auto_create_topics=False`, skips a consumer's auto-commit on `unsubscribe()`, and leaves a producer using a full CPU core once a topic it wrote to is deleted.
+You need Python 3.10 or later. SDK 0.5.1 and older releases no longer work. If your program was written for one of them, the [changelog](https://github.com/globus-labs/diaspora-event-sdk/blob/main/CHANGELOG.md) says what to change.
 
-To use only the web service, including producing and consuming over REST, install the SDK without the extra:
+## First program
 
-```bash
-pip install diaspora-event-sdk
-```
-
-## Produce and consume over REST
-
-The web service produces and consumes records over HTTPS with your Globus login, so a client needs no Kafka client and no access key. `Client.produce` and `Client.produce_batch` send records to the produce routes, which take the request bodies of Confluent's REST API v3. `RESTConsumer` wraps the consumer routes, which take the paths and bodies of Confluent REST Proxy v2 under `/api/v2/consumers`. Name topics and consumer groups without your namespace (`Client().namespace`): the service adds it, so the group `my-group` is the Kafka consumer group `<namespace>.my-group`.
+This program signs in, creates a topic, writes a record and reads it:
 
 ```python
-from diaspora_event_sdk import Client, RESTConsumer
+from diaspora_event_sdk import Client, KafkaConsumer, KafkaProducer
 
-c = Client()
-c.create_topic("my-topic")
-c.produce("my-topic", {"step": 1, "loss": 0.52}, key="job-42")
-c.produce_batch("my-topic", [{"value": {"step": 2}}, {"value": "done"}])
+client = Client()  # prints a link to sign in with Globus the first time
+topic = f'{client.namespace}.readings'
+group = f'{client.namespace}.workers'
+client.create_topic(topic, num_partitions=2)
 
-with RESTConsumer("my-group", client=c, format="json", auto_offset_reset="earliest") as consumer:
-    consumer.subscribe(["my-topic"])
-    for record in consumer.fetch(timeout_ms=5000):
-        print(record["offset"], record["key"], record["value"])
-    consumer.commit()
+with KafkaProducer() as producer:
+    producer.send(topic, {'t': 21.5}, key=b'lab-3')
+
+with KafkaConsumer(
+    topic, group_id=group, auto_offset_reset='earliest'
+) as consumer:
+    for record in consumer:  # waits for more records until you press Ctrl-C
+        print(record.value)  # b'{"t": 21.5}'
 ```
 
-`Client.produce` writes a value of bytes as `BINARY`, and anything else, a `str` included, as `JSON`, which `json.loads` reads back the same as the SDK's `KafkaProducer` output: `produce(topic, "done")` writes the JSON string `"done"`. The bytes differ, since the service writes compact JSON and `KafkaProducer`'s default serializer adds spaces after `,` and `:`. That serializer also refuses bytes, which `produce` sends as `BINARY`. A key of bytes is sent as `BINARY`, a `str` as `STRING` (plain text), and anything else as `JSON`. The `value_type` and `key_type` arguments (`"BINARY"`, `"JSON"` or `"STRING"`) choose the type instead. Each record of `Client.produce_batch` is a dict of the same arguments (`value`, `key`, `headers`, `timestamp`, `value_type` and `key_type`) with an optional `id`.
+`KafkaProducer` and `KafkaConsumer` are [kafka-python](https://kafka-python.readthedocs.io/)'s own classes, already signed in. A topic keeps its records in one or more partitions, and deletes each record after 7 days. A group saves how far its readers have read, so that the next run continues there. Topics and groups are in a namespace, and `client.namespace` is your default one.
 
-A produce request is retried only when the service refuses it before sending the record (429 or 503) or when no connection was made. Any other error raises, since the record may have been written.
+## Records over HTTP
 
-A consumer's `format` is `binary`, the default, or `json`. A `binary` consumer returns keys and values as bytes. A `json` consumer returns a key or value that is one JSON value as that value, and other text as `str`: a `STRING` key `"42"` comes back as the number 42. Header values are bytes in both formats.
+Kafka clients connect to port 9198, which some networks block. There, write and read with the `Client`, which uses HTTPS:
 
-The service drops consumer instances when it is deployed or restarted, and closes an instance idle for 5 minutes, which includes the time your code spends processing a fetch's records. `RESTConsumer` then creates the instance again with the same name and settings, subscribes or assigns as before, and retries the request once. The new instance starts from the group's committed offsets, so records fetched since the last commit can be fetched again. A `commit()` without offsets would commit the new instance's positions, which hold nothing fetched. So when the records fetched since the last commit came from an instance that is gone, whichever request found it gone, `commit()` sends nothing and raises `CommitLostError`, and the next fetch resumes at the group's last commit. A `commit()` with offsets on a new subscribed instance raises `CommitLostError` too: that instance gets its partitions at its first fetch, so commit the offsets again after a fetch.
+```python
+from diaspora_event_sdk import Client
 
-`RESTConsumer` needs version 0.7.0 or later of the web service. The [service's API reference](https://github.com/haochenpan/diaspora-service/blob/main/docs/web/api.md) gives every route, limit and error code.
+client = Client()
+client.create_topic('results')
+client.produce('results', {'step': 1, 'loss': 0.52}, key='job-42')
 
-## Examples
+records, next_offset = client.read('results', partition=0)
+for record in records:
+    print(record.key, record.value)  # job-42 {'step': 1, 'loss': 0.52}
+```
 
-- **[DiasporaDemo.ipynb](diaspora_event_sdk/examples/DiasporaDemo.ipynb)** — Authentication, user/key/topic management, and Kafka produce/consume
-- **[ConsumerRESTDemo.ipynb](diaspora_event_sdk/examples/ConsumerRESTDemo.ipynb)** — Produce and consume over REST, first with raw HTTP requests and then with the SDK
+The next read starts at `next_offset`. The `Client` looks for a short name such as `results` in your default namespace. Kafka clients always need the full name.
+
+## Share a topic
+
+Ask the other person for their `client.subject_openid`, which is their Globus ID. Then let them read your topic. With `'write'` in place of `'read'`, they can also write to it:
+
+```python
+client.share_topic('readings', bob_id, 'read')
+```
+
+They use the topic by its full name:
+
+```python
+records, next_offset = client.read('ns-456789abcdef.readings', partition=0)
+```
+
+## Programs that sign themselves in
+
+A program that runs without you signs in with an ID and a secret of its own. Register it as a **Service Account** in the [Globus developer settings](https://app.globus.org/settings/developers), and create a client secret there. Then set both where the program runs:
+
+```bash
+export DIASPORA_SDK_CLIENT_ID=...
+export DIASPORA_SDK_CLIENT_SECRET=...
+```
+
+`Client()`, `KafkaProducer()` and `KafkaConsumer()` then sign in with them. The program is a user of its own, with its own default namespace. To let it use your topic, share the topic with its client ID.
+
+## Workers that get a token
+
+A worker on another machine can also act as you, with a token that you send it. Get the token where you or your program is signed in:
+
+```python
+from diaspora_event_sdk import Client, get_globus_app
+
+app = get_globus_app()
+client = Client(app=app)
+# The client signs a program in, and the app signs a person in.
+authorizer = client.authorizer or app.get_authorizer(client.resource_server)
+token = authorizer.get_authorization_header().removeprefix('Bearer ')
+```
+
+The worker needs only the token and the full name of the topic:
+
+```python
+import globus_sdk
+
+from diaspora_event_sdk import Client
+
+client = Client(authorizer=globus_sdk.AccessTokenAuthorizer(token))
+client.produce('ns-456789abcdef.readings', {'t': 21.5})
+```
+
+- Keep the token secret. Whoever has it can do everything in Octopus that you can.
+- The token ends at `authorizer.expires_at`, in seconds since 1970. For a longer job, sign the worker in with a client ID and a secret.
+- `KafkaProducer` and `KafkaConsumer` do not take a token, so such a worker writes and reads with the `Client`.
+
+## More
+
+- The [Octopus spec](https://claude.ai/artifact/14swARMreaRy35FJQxDexK) describes every method, limit and error, and the HTTP API for other languages.
+- [kafka_clients.ipynb](https://github.com/globus-labs/diaspora-event-sdk/blob/main/diaspora_event_sdk/examples/kafka_clients.ipynb) is a notebook that writes and reads with the Kafka clients.
+- [records_over_http.ipynb](https://github.com/globus-labs/diaspora-event-sdk/blob/main/diaspora_event_sdk/examples/records_over_http.ipynb) is a notebook that does the same over HTTP, and saves where to continue.
 
 ## Acknowledgment
 
