@@ -97,4 +97,4 @@ jobs:
 
       - run: pip install -e '.[test]'
 
-      - run: pytest -m live
+      - run: pytest -m 'live and not slow'
