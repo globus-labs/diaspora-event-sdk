@@ -68,7 +68,11 @@ def _msk_token(key: dict[str, Any]) -> str:
 
 def _sign_in_config() -> dict[str, Any]:
     """Returns the arguments that sign a client of kafka-python in."""
-    provider = _TokenProvider(client.Client().create_key)
+    service = client.Client()
+    provider = _TokenProvider(service.create_key)
+    # kafka-python waits for each new key. A consumer that is silent for 45
+    # seconds loses its place in the group, and globus-sdk would wait for 60.
+    service.transport.http_timeout = 10
     return {
         'bootstrap_servers': provider.key['bootstrap_servers'],
         'security_protocol': 'SASL_SSL',
