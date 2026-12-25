@@ -46,7 +46,7 @@ version = { attr = "diaspora_event_sdk.version.__version__" }
 include = ["diaspora_event_sdk*"]
 
 [tool.setuptools.package-data]
-diaspora_event_sdk = ["py.typed"]
+diaspora_event_sdk = ["py.typed", "examples/*.ipynb"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -64,7 +64,7 @@ target-version = "py310"
 [tool.ruff.format]
 quote-style = "single"
 # The code in these is older than the style.
-exclude = ["*.ipynb", "*.md"]
+exclude = ["*.md"]
 
 [tool.ruff.lint]
 select = ["F", "E", "W", "I", "N", "D", "UP", "B", "A", "C4", "SIM", "ICN", "TID", "RUF"]
@@ -73,7 +73,6 @@ ignore = ["D107", "D417"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D103"]
-"*.ipynb" = ["D", "E501", "ICN003"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
