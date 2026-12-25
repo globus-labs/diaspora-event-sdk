@@ -1,6 +1,0 @@
-include *.md
-include tox.ini
-include setup.cfg
-include .coveragerc
-recursive-include tests *.py
-recursive-include diaspora_event_sdk/examples *
