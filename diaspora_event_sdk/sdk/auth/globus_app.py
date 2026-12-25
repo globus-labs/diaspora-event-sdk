@@ -15,7 +15,8 @@ class _Storage(globus_sdk.token_storage.SQLiteTokenStorage):
     """Lets several threads renew their token at the same time.
 
     They share one connection to the database, which only one thread may use at
-    a time. Reading needs no lock, since only Client() and logout() read.
+    a time. Threads that only read are not locked, since a process that forks
+    in the meantime could hang.
     """
 
     _lock = threading.Lock()
