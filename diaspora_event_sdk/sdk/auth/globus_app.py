@@ -14,17 +14,11 @@ _CLIENT_ID = 'c5d4fab4-7f0d-422e-b0c8-5c74329b52fe'  # the SDK's own
 class _Storage(globus_sdk.token_storage.SQLiteTokenStorage):
     """Lets several threads renew their token at the same time.
 
-    They share one connection to the database. Without the lock, one thread
-    could end the transaction of another.
+    They share one connection to the database, which only one thread may use at
+    a time. Reading needs no lock, since only Client() and logout() read.
     """
 
     _lock = threading.Lock()
-
-    def get_token_data_by_resource_server(
-        self,
-    ) -> dict[str, globus_sdk.token_storage.TokenStorageData]:
-        with self._lock:
-            return super().get_token_data_by_resource_server()
 
     def store_token_data_by_resource_server(
         self, tokens: Mapping[str, globus_sdk.token_storage.TokenStorageData]
