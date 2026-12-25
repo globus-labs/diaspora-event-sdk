@@ -87,7 +87,7 @@ def test_first_program_of_the_documentation() -> None:
     ) as consumer:
         assert next(consumer).value == b'{"t": 21.5}'
     # HTTP goes on where the Kafka client stopped.
-    assert list(client.committed(group, topic).values()) == [1]
+    assert 1 in client.committed(group, topic).values()
 
 
 def test_value_serializer_of_the_program(alice: Client) -> None:

@@ -31,14 +31,7 @@ class Client(Protocol):
     A topic or a group goes by its full name, such as
     'ns-456789abcdef.readings'. A name with no namespace is in the user's
     default one.
-
-    Attributes:
-        namespace: The user's default namespace.
-        subject_openid: The user's Globus identity ID.
     """
-
-    namespace: str
-    subject_openid: str
 
     def __init__(
         self,
@@ -47,6 +40,14 @@ class Client(Protocol):
         authorizer: globus_sdk.authorizers.GlobusAuthorizer | None = None,
     ) -> None:
         """Signs in, by default as the user of get_globus_app()."""
+
+    @property
+    def namespace(self) -> str:
+        """The user's default namespace."""
+
+    @property
+    def subject_openid(self) -> str:
+        """The user's Globus identity ID."""
 
     def create_key(self) -> dict[str, Any]:
         """Returns a new access key, and the addresses of Kafka."""

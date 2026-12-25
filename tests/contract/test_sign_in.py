@@ -1,6 +1,7 @@
 """Who a program signs in as."""
 
 import os
+import uuid
 
 import globus_sdk
 import pytest
@@ -34,3 +35,16 @@ def test_token_that_has_expired() -> None:
     with pytest.raises(globus_sdk.GlobusAPIError) as error:
         diaspora_event_sdk.Client(authorizer=expired).list_topics()
     assert error.value.http_status == 401
+
+
+def test_token_for_octopus_alone() -> None:
+    """A worker on another machine can get such a token from its program."""
+    user = str(uuid.uuid4())
+    token = globus_sdk.AccessTokenAuthorizer(f'octopus:{user}')
+    client = diaspora_event_sdk.Client(authorizer=token)
+    topic = f'ns-{user[-12:]}.readings'
+    client.create_topic(topic)
+    client.produce(topic, 1)
+    # Only a short name needs to know who the user is, which Globus refuses.
+    with pytest.raises(globus_sdk.GlobusAPIError):
+        client.produce('readings', 1)
