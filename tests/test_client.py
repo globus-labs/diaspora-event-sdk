@@ -96,6 +96,15 @@ def test_expired_token_is_renewed(person: diaspora_event_sdk.Client) -> None:
         assert pool.submit(person.list_topics).result() == []
 
 
+@pytest.mark.usefixtures('person')
+def test_threads_store_tokens_at_the_same_time() -> None:
+    storage = diaspora_event_sdk.get_globus_app().token_storage
+    store = storage.store_token_data_by_resource_server
+    tokens = storage.get_token_data_by_resource_server()
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        list(pool.map(store, [tokens] * 100))  # raises the first error
+
+
 @responses.activate
 def test_failed_request_is_not_repeated(
     person: diaspora_event_sdk.Client,
