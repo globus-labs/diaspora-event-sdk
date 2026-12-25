@@ -29,7 +29,15 @@ classifiers = [
 Repository = "https://github.com/globus-labs/diaspora-event-sdk"
 
 [project.optional-dependencies]
-test = ["botocore", "mypy", "pre-commit", "pytest", "pytest-xdist", "ruff"]
+test = [
+    "botocore",
+    "mypy",
+    "pre-commit",
+    "pytest",
+    "pytest-xdist",
+    "responses",
+    "ruff",
+]
 
 [tool.setuptools.dynamic]
 version = { attr = "diaspora_event_sdk.version.__version__" }
