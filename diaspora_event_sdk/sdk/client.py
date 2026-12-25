@@ -64,9 +64,10 @@ class Client(globus_sdk.BaseClient):
 
     Make it in the process that uses it, since it does not survive a fork.
 
-    A call that fails raises WebAPIError, or globus_sdk.NetworkError if there
-    was no answer. Both are globus_sdk.GlobusError. A call is not repeated, and
-    a failed produce() may have written its records.
+    A call that fails raises WebAPIError, globus_sdk.NetworkError if there was
+    no answer, or globus_sdk.AuthAPIError if Globus no longer accepts the
+    sign-in. All are globus_sdk.GlobusError. A call is not repeated, and a
+    failed produce() may have written its records.
     """
 
     resource_server = _SERVICE_ID
