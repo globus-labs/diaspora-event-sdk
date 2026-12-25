@@ -15,12 +15,14 @@ class WebAPIError(Protocol):
     Attributes:
         http_status: The HTTP status.
         code: The code of the error, or None if no route has answered.
-        message: The sentence that explains the error.
     """
 
     http_status: int
     code: str | None
-    message: str | None
+
+    @property
+    def message(self) -> str | None:
+        """The sentence that explains the error."""
 
 
 class Client(Protocol):
