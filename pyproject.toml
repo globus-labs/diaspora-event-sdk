@@ -68,8 +68,8 @@ quote-style = "single"
 
 [tool.ruff.lint]
 select = ["F", "E", "W", "I", "N", "D", "UP", "B", "A", "C4", "SIM", "ICN", "TID", "RUF"]
-# The guide does not ask for these docstrings.
-ignore = ["D107", "D417"]
+# The guide does not ask for a docstring of __init__.
+ignore = ["D107"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D103"]
@@ -99,6 +99,3 @@ untyped_calls_exclude = ["kafka"]
 module = "kafka.*"
 follow_untyped_imports = true
 ignore_errors = true
-
-[tool.codespell]
-skip = ".git,__pycache__,build,dist,*.egg-info"
