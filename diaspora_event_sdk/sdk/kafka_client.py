@@ -89,8 +89,10 @@ class KafkaProducer(kafka.KafkaProducer):
     Make it in the process that uses it, since it does not survive a fork.
     """
 
+    # kafka-python reads it when it deletes a producer that never started.
+    config = kafka.KafkaProducer.DEFAULT_CONFIG
+
     def __init__(self, **configs: Any) -> None:
-        self.config = {}  # which kafka-python reads if the sign-in fails
         defaults = _sign_in()
         defaults['value_serializer'] = kafka.serializer.json.JsonSerializer()
         super().__init__(**defaults | configs)  # type: ignore[no-untyped-call]

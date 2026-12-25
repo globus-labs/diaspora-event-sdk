@@ -114,9 +114,11 @@ def test_token_provider_without_the_service(
 
 
 @pytest.mark.filterwarnings('error::pytest.PytestUnraisableExceptionWarning')
-def test_failed_sign_in_raises_one_error(
+def test_failed_start_raises_one_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(client, 'Client', _Service)
     with pytest.raises(globus_sdk.NetworkError):
         kafka_client.KafkaProducer()
+    with pytest.raises(TypeError):
+        kafka_client.KafkaProducer('topic')  # type: ignore[call-arg]
