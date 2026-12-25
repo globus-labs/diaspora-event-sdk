@@ -187,7 +187,10 @@ class Client(globus_sdk.BaseClient):
         return found
 
     def delete_topic(self, topic: str) -> None:
-        """Deletes a topic, with its records and permissions."""
+        """Deletes a topic, with its records and permissions.
+
+        Close the topic's Kafka clients first, or they may use a full CPU core.
+        """
         self.delete(f'/topics/{self._full_name(topic)}')
 
     def reset_topic(self, topic: str) -> None:
