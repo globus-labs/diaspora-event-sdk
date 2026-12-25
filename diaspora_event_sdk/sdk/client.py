@@ -62,6 +62,8 @@ class Client(globus_sdk.BaseClient):
     'ns-456789abcdef.readings'. A name with no namespace is in the user's
     default one.
 
+    Make it in the process that uses it, since it does not survive a fork.
+
     A call that fails raises WebAPIError, or globus_sdk.NetworkError if there
     was no answer. Both are globus_sdk.GlobusError. A call is not repeated, and
     a failed produce() may have written its records.
