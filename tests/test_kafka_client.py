@@ -12,7 +12,7 @@ import botocore.credentials  # type: ignore[import-untyped]
 import globus_sdk
 import pytest
 
-from diaspora_event_sdk.sdk import kafka_client
+from diaspora_event_sdk.sdk import client, kafka_client
 
 
 def _key(seconds: float) -> dict[str, Any]:
@@ -111,3 +111,12 @@ def test_token_provider_without_the_service(
     service.key = _key(900)
     provider.token()
     assert provider.key == service.key
+
+
+@pytest.mark.filterwarnings('error::pytest.PytestUnraisableExceptionWarning')
+def test_failed_sign_in_raises_one_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(client, 'Client', _Service)
+    with pytest.raises(globus_sdk.NetworkError):
+        kafka_client.KafkaProducer()

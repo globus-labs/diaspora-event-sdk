@@ -90,6 +90,7 @@ class KafkaProducer(kafka.KafkaProducer):
     """
 
     def __init__(self, **configs: Any) -> None:
+        self.config = {}  # which kafka-python reads if the sign-in fails
         defaults = _sign_in()
         defaults['value_serializer'] = kafka.serializer.json.JsonSerializer()
         super().__init__(**defaults | configs)  # type: ignore[no-untyped-call]
@@ -113,5 +114,4 @@ class KafkaConsumer(kafka.KafkaConsumer):
     """
 
     def __init__(self, *topics: str, **configs: Any) -> None:
-        defaults = _sign_in()
-        super().__init__(*topics, **defaults | configs)  # type: ignore[no-untyped-call]
+        super().__init__(*topics, **_sign_in() | configs)  # type: ignore[no-untyped-call]

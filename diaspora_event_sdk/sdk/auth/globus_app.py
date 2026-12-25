@@ -21,12 +21,11 @@ def get_globus_app() -> globus_sdk.GlobusApp:
     client. It is then a user of its own, and not the person who runs it.
     """
     name = platform.node()
-    client_id = os.environ.get('DIASPORA_SDK_CLIENT_ID')
     client_secret = os.environ.get('DIASPORA_SDK_CLIENT_SECRET')
     if client_secret:
         return globus_sdk.ClientApp(
             name,
-            client_id=client_id,
+            client_id=os.environ['DIASPORA_SDK_CLIENT_ID'],
             client_secret=client_secret,
             config=globus_sdk.GlobusAppConfig(token_storage='memory'),
         )
@@ -42,7 +41,7 @@ def get_globus_app() -> globus_sdk.GlobusApp:
     )
     return globus_sdk.UserApp(
         name,
-        client_id=client_id or _CLIENT_ID,
+        client_id=_CLIENT_ID,
         config=globus_sdk.GlobusAppConfig(
             token_storage=storage, request_refresh_tokens=True
         ),

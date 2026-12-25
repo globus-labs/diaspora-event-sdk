@@ -2,11 +2,11 @@
 
 import base64
 import functools
+import json
 import os
 from typing import Any, ClassVar, Literal
 
 import globus_sdk
-import globus_sdk.transport
 from globus_sdk.transport import default_retry_checks
 from kafka.consumer import fetcher
 
@@ -28,8 +28,6 @@ class WebAPIError(globus_sdk.GlobusAPIError):
         code: The code of the error, or None if no route has answered.
         message: The sentence that explains the error.
     """
-
-    message: str | None  # a property of the base class
 
 
 class _ProgramAuthorizer(globus_sdk.ClientCredentialsAuthorizer):
@@ -59,8 +57,9 @@ class Client(globus_sdk.BaseClient):
     'ns-456789abcdef.readings'. A name with no namespace is in the user's
     default one.
 
-    A call that fails raises WebAPIError, and is not repeated. A failed
-    produce() may have written its records.
+    A call that fails raises WebAPIError, or globus_sdk.NetworkError if there
+    was no answer. Both are globus_sdk.GlobusError. A call is not repeated, and
+    a failed produce() may have written its records.
     """
 
     resource_server = _SERVICE_ID
@@ -94,10 +93,10 @@ class Client(globus_sdk.BaseClient):
         if app:
             app.login()  # does nothing if a login is stored
 
-    @functools.cached_property
+    @property
     def namespace(self) -> str:
         """The user's default namespace."""
-        return 'ns-' + self.subject_openid.replace('-', '')[-12:]
+        return f'ns-{self.subject_openid[-12:]}'
 
     @functools.cached_property
     def subject_openid(self) -> str:
@@ -186,8 +185,9 @@ class Client(globus_sdk.BaseClient):
     def reset_topic(self, topic: str) -> None:
         """Deletes a topic, and creates it with the default settings.
 
-        If only the second step fails, call create_topic(). Close the topic's
-        Kafka clients first, or they may skip or lose new records.
+        It then has one partition, and no permissions. If only the second step
+        fails, call create_topic(). Close the topic's Kafka clients first, or
+        they may skip or lose new records.
         """
         self.delete_topic(topic)
         self.create_topic(topic)
@@ -260,7 +260,7 @@ class Client(globus_sdk.BaseClient):
         The arguments are those of kafka-python's KafkaProducer.send(). A value
         or a key is bytes, or anything that JSON can hold, which excludes NaN.
         A key that is a str is written as text, and not as JSON. Kafka deletes
-        old records by their timestamp.
+        a record 7 days after its timestamp, which is now by default.
         """
         record = {
             'value': value,
@@ -279,9 +279,12 @@ class Client(globus_sdk.BaseClient):
         Takes up to 500, and returns the partition and offset of each. If one
         is not valid, none is written.
         """
+        body = {'records': [_to_json(**r) for r in records]}
+        # globus-sdk would report NaN as an error of the network.
         reply = self.post(
             f'/topics/{self._full_name(topic)}/records',
-            data={'records': [_to_json(**r) for r in records]},
+            data=json.dumps(body, allow_nan=False),
+            headers={'Content-Type': 'application/json'},
         )
         places: list[dict[str, int]] = reply['offsets']
         return places
@@ -322,7 +325,10 @@ class Client(globus_sdk.BaseClient):
         return records, reply['next_offset']
 
     def committed(self, group_id: str, topic: str) -> dict[int, int]:
-        """Returns the offset that a group committed in each partition."""
+        """Returns the offset that a group committed in each partition.
+
+        A partition without a commit is not in it.
+        """
         reply = self.get(self._offsets_path(group_id, topic))
         return {o['partition']: o['offset'] for o in reply['offsets']}
 
@@ -354,6 +360,9 @@ class Client(globus_sdk.BaseClient):
 
     def logout(self) -> None:
         """Ends the Globus sign-in on this machine.
+
+        If Globus no longer accepts it, such as after 6 months without use,
+        every call fails. Then call logout(), and Client() to sign in again.
 
         An open Kafka client goes on for up to 15 minutes. A sign-in with a
         client secret or an authorizer does not end here, but where it came

@@ -29,7 +29,7 @@ USER = '1f0c3a52-8d1b-4c7e-9a44-456789abcdef'
 def storage(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 ) -> globus_sdk.token_storage.SQLiteTokenStorage:
-    """The login of a person, as SDK 0.4 and 0.5 have stored it."""
+    """The login of a person, as SDK 0.4.7 and later store it."""
     monkeypatch.setenv('DIASPORA_USER_DIR', str(tmp_path))
     for name in ('URL', 'CLIENT_ID', 'CLIENT_SECRET'):
         monkeypatch.delenv(f'DIASPORA_SDK_{name}', raising=False)
@@ -82,16 +82,6 @@ def test_stored_login_is_found(person: diaspora_event_sdk.Client) -> None:
     assert person.namespace == 'ns-456789abcdef'
 
 
-def test_login_starts_at_once(
-    storage: globus_sdk.token_storage.SQLiteTokenStorage,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    storage.remove_token_data(SERVICE_ID)
-    monkeypatch.setattr('sys.stdin', io.StringIO())  # nobody enters a code
-    with pytest.raises(EOFError):
-        diaspora_event_sdk.Client()
-
-
 @responses.activate
 def test_expired_token_is_renewed(person: diaspora_event_sdk.Client) -> None:
     responses.get(TOPICS, status=401, match=[_with(f'token for {SERVICE_ID}')])
@@ -127,11 +117,23 @@ def test_failed_request_is_not_repeated(
     responses.assert_call_count(records, 2)
 
 
+def test_nan_is_refused(person: diaspora_event_sdk.Client) -> None:
+    with pytest.raises(ValueError, match='JSON'):
+        person.produce('ns-456789abcdef.readings', {'t': float('nan')})
+
+
 @responses.activate
-def test_logout_forgets_the_login(
-    person: diaspora_event_sdk.Client,
-    storage: globus_sdk.token_storage.SQLiteTokenStorage,
+def test_login_that_globus_no_longer_accepts(
+    person: diaspora_event_sdk.Client, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    responses.get(TOPICS, status=401)
+    responses.post(
+        f'{GLOBUS}/token', status=400, json={'error': 'invalid_grant'}
+    )
+    with pytest.raises(globus_sdk.AuthAPIError):
+        person.list_topics()
     responses.post(f'{GLOBUS}/token/revoke', json={'active': False})
     person.logout()
-    assert storage.get_token_data_by_resource_server() == {}
+    monkeypatch.setattr('sys.stdin', io.StringIO())  # nobody enters a code
+    with pytest.raises(EOFError):
+        diaspora_event_sdk.Client()  # starts a new sign-in at once

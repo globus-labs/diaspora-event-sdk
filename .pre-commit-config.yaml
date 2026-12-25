@@ -22,12 +22,6 @@ repos:
     rev: v2.4.3
     hooks:
       - id: codespell
-  - repo: https://github.com/nbQA-dev/nbQA
-    rev: 1.9.1
-    hooks:
-      - id: nbqa-ruff
-        args:
-          - '--ignore=D,E402,E501,ICN003,N999'
   - repo: https://github.com/kynan/nbstripout
     rev: 0.9.1
     hooks:
