@@ -90,7 +90,8 @@ class KafkaProducer(kafka.KafkaProducer):
     Make it in the process that uses it, since it does not survive a fork.
     """
 
-    # kafka-python reads it when it deletes a producer that never started.
+    # Without it, a failed sign-in also prints an AttributeError. kafka-python
+    # closes the producer even then, and close() reads its config.
     config = kafka.KafkaProducer.DEFAULT_CONFIG
 
     def __init__(self, **configs: Any) -> None:

@@ -282,9 +282,9 @@ class Client(globus_sdk.BaseClient):
         is not valid, none is written.
         """
         body = {'records': [_to_json(**r) for r in records]}
-        # globus-sdk would report NaN as an error of the network.
         reply = self.post(
             f'/topics/{self._full_name(topic)}/records',
+            # globus-sdk would report NaN as an error of the network.
             data=json.dumps(body, allow_nan=False),
             headers={'Content-Type': 'application/json'},
         )
