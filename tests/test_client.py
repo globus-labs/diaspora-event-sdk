@@ -147,6 +147,14 @@ def test_error_can_be_pickled(person: diaspora_event_sdk.Client) -> None:
     assert str(error) == str(raised.value)
 
 
+def test_address_may_end_in_a_slash(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv('DIASPORA_SDK_URL', 'http://127.0.0.1:8000/')
+    client = diaspora_event_sdk.Client(
+        authorizer=globus_sdk.AccessTokenAuthorizer('token')
+    )
+    assert client.base_url.startswith('http://127.0.0.1:8000/api/v4')
+
+
 def test_nan_is_refused(person: diaspora_event_sdk.Client) -> None:
     with pytest.raises(ValueError, match='JSON'):
         person.produce('ns-456789abcdef.readings', {'t': float('nan')})

@@ -93,7 +93,7 @@ class Client(globus_sdk.BaseClient):
             self.subject_openid = str(app.client_id)
             authorizer = _ProgramAuthorizer(app._login_client, _SCOPE)
             app = None
-        url = os.environ.get('DIASPORA_SDK_URL', _URL)
+        url = os.environ.get('DIASPORA_SDK_URL', _URL).rstrip('/')
         super().__init__(
             base_url=f'{url}/api/v4', app=app, authorizer=authorizer
         )
