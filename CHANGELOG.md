@@ -95,7 +95,9 @@ becomes:
 
 ```python
 client = Client()
-offsets = client.committed('my-group', 'my-topic')
+offsets = client.committed('my-http-group', 'my-topic')
+if not offsets:  # the first run goes on where RESTConsumer stopped
+    offsets = client.committed('my-group', 'my-topic')
 records, offsets[0] = client.read(
     'my-topic',
     partition=0,
@@ -104,14 +106,16 @@ records, offsets[0] = client.read(
 )
 for record in records:
     print(record.offset, record.value)
-client.commit('my-group', 'my-topic', offsets)
+client.commit('my-http-group', 'my-topic', offsets)
 ```
+
+Commit under a new name, as here. After 7 days, Kafka deletes the offsets of a group that `RESTConsumer` has used, even if you keep committing them over HTTP. The program would then read the whole topic again.
 
 | In your code today | Write instead |
 | --- | --- |
 | `record['value']` | `record.value`. A record is a `ConsumerRecord` of kafka-python, and its headers are pairs of a name and bytes. |
 | `format='binary'`, or no `format` | `value_format='binary'`. The default is now `'json'`. A key is text, or bytes if it is not text. |
-| `commit({('my-topic', 0): 41})`, the last offset that you read | `commit('my-group', 'my-topic', {0: 42})`, the next offset to read |
+| `commit({('my-topic', 0): 41})`, the last offset that you read | `commit('my-http-group', 'my-topic', {0: 42})`, the next offset to read |
 | `seek()`, `seek_to_beginning()`, `seek_to_end()` | The argument `offset` of `read()`: a number, `'earliest'` or `'latest'` |
 | `auto_offset_reset='latest'`, or no `auto_offset_reset` | `offset='latest'`. The default is now `'earliest'`. |
 | `auto_commit_enable=True` | `commit()` after each read |
