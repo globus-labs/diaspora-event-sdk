@@ -12,7 +12,7 @@ If pip fails, use Python 3.10 or later, and remove a pin such as `kafka-python<3
 
 Your topics, their records and your Globus sign-in stay. Then find the names from your code in the tables. A program that only uses `KafkaConsumer` often needs no change.
 
-This release also adds namespaces of your own, topics with several partitions, and permissions for other users. The [Octopus spec](https://claude.ai/artifact/14swARMreaRy35FJQxDexK) describes them.
+This release also adds namespaces of your own, topics with several partitions, and permissions for other users. The [Octopus Documentation](https://claude.ai/artifact/14swARMreaRy35FJQxDexK) describes them. The new [tutorials](https://github.com/globus-labs/diaspora-event-sdk/tree/main/tutorials) replace the notebooks that came inside the package.
 
 ### Installation and imports
 
@@ -39,7 +39,7 @@ This release also adds namespaces of your own, topics with several partitions, a
 | `DIASPORA_SDK_CLIENT_ID` without a secret | Delete it. It now counts only together with `DIASPORA_SDK_CLIENT_SECRET`. |
 | `client.web_client` | `client`. It is now a `globus_sdk.BaseClient` itself. |
 | `client.web_service_address` | `client.base_url`, which ends in `/api/v4` |
-| `client.app`, `client.DIASPORA_RESOURCE_SERVER` | To get a token, see [Workers that get a token](https://github.com/globus-labs/diaspora-event-sdk/blob/main/README.md#workers-that-get-a-token). |
+| `client.app`, `client.DIASPORA_RESOURCE_SERVER` | To get a token, see [Workers that get a token](https://claude.ai/artifact/14swARMreaRy35FJQxDexK#1d8e2ea6-d83b). |
 
 The SDK no longer repeats a request that failed. If a write fails, look whether the records are there before you write them again.
 
@@ -59,7 +59,7 @@ The SDK no longer repeats a request that failed. If a write fails, look whether 
 | `delete_key()` | Delete it. A key ends by itself after 15 minutes. |
 
 - **A Kafka library other than the SDK's** now needs `session_token` next to `access_key` and `secret_key`, and a new key before `expires_at`. The keys of older releases are deleted, so do not keep a saved one.
-- **A worker that gets an access key** from another machine can use it for only 15 minutes. Send it [a token](https://github.com/globus-labs/diaspora-event-sdk/blob/main/README.md#workers-that-get-a-token) instead.
+- **A worker that gets an access key** from another machine can use it for only 15 minutes. Send it [a token](https://claude.ai/artifact/14swARMreaRy35FJQxDexK#1d8e2ea6-d83b) instead.
 
 ### Write records over HTTP
 
@@ -75,7 +75,7 @@ The SDK no longer repeats a request that failed. If a write fails, look whether 
 | `'id'` in a record of `produce_batch()` | Delete it. The reply has the order of the records. |
 | `reply['successes']`, `reply['failures']` | The reply itself, a list. If one record is not valid, the call raises, and none is written. |
 | A record over 1 MB, or a batch over 4 MiB | `KafkaProducer(max_request_size=8_000_000)` for a large record, and smaller batches |
-| HTTP requests to `/api/v2` or `/api/v3` | The routes under `/api/v4`, in the chapter HTTP API of the spec |
+| HTTP requests to `/api/v2` or `/api/v3` | The routes under `/api/v4`, in the chapter HTTP API of the Octopus Documentation |
 
 ### Read records over HTTP
 

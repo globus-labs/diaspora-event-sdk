@@ -26,6 +26,7 @@ classifiers = [
 ]
 
 [project.urls]
+Documentation = "https://claude.ai/artifact/14swARMreaRy35FJQxDexK"
 Repository = "https://github.com/globus-labs/diaspora-event-sdk"
 Changelog = "https://github.com/globus-labs/diaspora-event-sdk/blob/main/CHANGELOG.md"
 
@@ -47,7 +48,7 @@ version = { attr = "diaspora_event_sdk.version.__version__" }
 include = ["diaspora_event_sdk*"]
 
 [tool.setuptools.package-data]
-diaspora_event_sdk = ["py.typed", "examples/*.ipynb"]
+diaspora_event_sdk = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
