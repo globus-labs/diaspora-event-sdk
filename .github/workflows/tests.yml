@@ -2,85 +2,99 @@ name: tests
 
 on:
   push:
-    branches: [main, test-me-*]
-    tags: '**'
-  schedule:
-    - cron: '0 0 * * *'  # Runs at midnight every day
+    branches: [main, rebuild]
   pull_request:
+  schedule:
+    - cron: '0 0 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  tests:
-    name: tests (${{ matrix.os }}, ${{ matrix.python }}, kafka-python ${{ matrix.kafka-python }})
+  checks:
+    name: Ruff, mypy and the line limit
+    runs-on: ubuntu-latest
     timeout-minutes: 10
-
-    # 3.11 to 3.14 run the latest kafka-python 2.x; 3.10 runs 2.3.2, the web service's.
-    strategy:
-      max-parallel: 1
-      matrix:
-        include:
-        - os: ubuntu-latest
-          python: '3.10'
-          kafka-python: '2.3.2'
-        - os: ubuntu-latest
-          python: '3.11'
-          kafka-python: '2.3.3'
-        - os: ubuntu-latest
-          python: '3.12'
-          kafka-python: '2.3.3'
-        - os: ubuntu-latest
-          python: '3.13'
-          kafka-python: '2.3.3'
-        - os: ubuntu-latest
-          python: '3.14'
-          kafka-python: '2.3.3'
-    runs-on: ${{ matrix.os }}
-
-    env:
-      DIASPORA_SDK_CLIENT_ID: ${{ secrets.DIASPORA_SDK_CLIENT_ID }}
-      DIASPORA_SDK_CLIENT_SECRET: ${{ secrets.DIASPORA_SDK_CLIENT_SECRET }}
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
 
-      - name: Set up Python ${{ matrix.python }}
-        uses: actions/setup-python@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.10'
+
+      - run: pip install -e '.[test]'
+
+      - run: ruff check
+
+      - run: ruff format --check
+
+      - run: mypy
+
+      - name: Count the lines of the package, with comments and blank ones
+        run: |
+          lines=$(git ls-files 'diaspora_event_sdk/*.py' | xargs cat | wc -l)
+          echo "$lines lines, and at most 800 are allowed"
+          test "$lines" -le 800
+
+  tests:
+    name: tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.14']
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/checkout@v7
+        with:
+          repository: haochenpan/diaspora-service
+          ref: rebuild
+          path: service
+
+      # The service needs this Python, whichever the SDK is tested in.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+
+      - name: Start Kafka and the web service
+        working-directory: service
+        run: |
+          docker compose -f tests/kafka.yml up -d --wait
+          python -m venv venv
+          venv/bin/pip install -r requirements.txt -r requirements-dev.txt
+          venv/bin/python -m tests.contract.service \
+            8000 127.0.0.1:19092,127.0.0.1:19093 &
+          curl --retry 60 --retry-delay 1 --retry-connrefused --fail \
+            --silent --show-error --output /dev/null \
+            http://127.0.0.1:8000/openapi.json
+
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
 
-      - name: Get pip cache dir
-        id: pip-cache-dir
-        run: echo "PIP_CACHE_DIR=$(pip cache dir)" >> $GITHUB_ENV
+      - run: pip install -e '.[test]'
 
-      - name: Use pip cache
-        id: pip-cache
-        uses: actions/cache@v6
+      - run: pytest -n auto
+
+  # These tests use the real AWS and Globus, and need the repository's secrets.
+  live:
+    name: live
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DIASPORA_SDK_CLIENT_ID: ${{ secrets.DIASPORA_SDK_CLIENT_ID }}
+      DIASPORA_SDK_CLIENT_SECRET: ${{ secrets.DIASPORA_SDK_CLIENT_SECRET }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
         with:
-          path: ${{ env.PIP_CACHE_DIR }}
-          key: tests-${{ matrix.os }}-pip-${{ matrix.python }}-${{ hashFiles('setup.py') }}
-          restore-keys: |
-            tests-${{ matrix.os }}-pip-${{ matrix.python }}-
+          python-version: '3.14'
 
-      - name: Install Packages
-        run: |
-          python -m pip install --upgrade pip setuptools
-          python -m pip install -e ".[test,kafka-python]" "kafka-python==${{ matrix.kafka-python }}"
+      - run: pip install -e '.[test]'
 
-      - name: Run Unit Tests
-        run: pytest tests/unit -m "not integration" -vv
-
-      # Runs without the repository's secrets (Dependabot's, forks') can't
-      # log in, so they run the unit tests only.
-      - name: Run Tests
-        if: env.DIASPORA_SDK_CLIENT_ID != ''
-        run: pytest tests/unit/test_apis.py -m integration -vv -s --log-cli-level=INFO
-
-      - name: Skip Integration Tests
-        if: env.DIASPORA_SDK_CLIENT_ID == ''
-        run: echo "::notice::No secrets in this run, so the integration tests were skipped."
-
-      - name: Check the kafka-python extra
-        run: |
-          python -c "import kafka; assert kafka.__version__ == '${{ matrix.kafka-python }}', kafka.__version__"
-          python -c "from diaspora_event_sdk.sdk.kafka_client import kafka_available, kafka_import_error; assert kafka_available, kafka_import_error"
+      - run: pytest -m live

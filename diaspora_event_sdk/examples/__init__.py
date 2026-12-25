@@ -1,2 +1,1 @@
-# Example files for diaspora-event-sdk
-# This directory contains example scripts and notebooks demonstrating SDK usage
+"""Notebooks that show how to use the SDK."""
