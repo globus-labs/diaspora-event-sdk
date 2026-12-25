@@ -22,7 +22,7 @@ _HOST = f'kafka.{_REGION}.amazonaws.com'
 _RENEW_SECONDS = 300
 
 
-class TokenProvider(oauth.AbstractTokenProvider):
+class _TokenProvider(oauth.AbstractTokenProvider):
     """Signs a Kafka client in, with an access key that it keeps renewing."""
 
     def __init__(self, create_key: Callable[[], dict[str, Any]]) -> None:
@@ -38,10 +38,10 @@ class TokenProvider(oauth.AbstractTokenProvider):
                 if self.key['expires_at'] <= time.time():
                     time.sleep(1)  # since kafka-python asks again at once
                     raise
-        return _sign(self.key)
+        return _msk_token(self.key)
 
 
-def _sign(key: dict[str, Any]) -> str:
+def _msk_token(key: dict[str, Any]) -> str:
     """Returns a token for Amazon MSK: a signed URL, in base64."""
     signer = msk.AwsMskIamClient(
         _HOST,
@@ -66,9 +66,9 @@ def _sign(key: dict[str, Any]) -> str:
     return base64.urlsafe_b64encode(url.encode()).decode().rstrip('=')
 
 
-def _sign_in() -> dict[str, Any]:
+def _sign_in_config() -> dict[str, Any]:
     """Returns the arguments that sign a client of kafka-python in."""
-    provider = TokenProvider(client.Client().create_key)
+    provider = _TokenProvider(client.Client().create_key)
     return {
         'bootstrap_servers': provider.key['bootstrap_servers'],
         'security_protocol': 'SASL_SSL',
@@ -94,7 +94,7 @@ class KafkaProducer(kafka.KafkaProducer):
     config = kafka.KafkaProducer.DEFAULT_CONFIG
 
     def __init__(self, **configs: Any) -> None:
-        defaults = _sign_in()
+        defaults = _sign_in_config()
         defaults['value_serializer'] = kafka.serializer.json.JsonSerializer()
         super().__init__(**defaults | configs)  # type: ignore[no-untyped-call]
 
@@ -117,4 +117,4 @@ class KafkaConsumer(kafka.KafkaConsumer):
     """
 
     def __init__(self, *topics: str, **configs: Any) -> None:
-        super().__init__(*topics, **_sign_in() | configs)  # type: ignore[no-untyped-call]
+        super().__init__(*topics, **_sign_in_config() | configs)  # type: ignore[no-untyped-call]

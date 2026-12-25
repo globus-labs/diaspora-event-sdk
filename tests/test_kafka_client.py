@@ -38,7 +38,7 @@ def _read(token: str) -> dict[str, str]:
 
 def test_signature_is_that_of_botocore(monkeypatch: pytest.MonkeyPatch) -> None:
     key = _key(900)
-    token = _read(kafka_client.TokenProvider(lambda: key).token())
+    token = _read(kafka_client._TokenProvider(lambda: key).token())
 
     signed_at = dt.datetime.strptime(token['X-Amz-Date'], '%Y%m%dT%H%M%SZ')
     monkeypatch.setattr(
@@ -79,7 +79,7 @@ class _Service:
 def test_token_provider_renews_its_key() -> None:
     service = _Service()
     service.key = first = _key(301)
-    provider = kafka_client.TokenProvider(service.create_key)
+    provider = kafka_client._TokenProvider(service.create_key)
     provider.token()
     assert (provider.key, service.calls) == (first, 1)
 
@@ -97,7 +97,7 @@ def test_token_provider_without_the_service(
     monkeypatch.setattr(time, 'sleep', pauses.append)
     service = _Service()
     service.key = key = _key(10)
-    provider = kafka_client.TokenProvider(service.create_key)
+    provider = kafka_client._TokenProvider(service.create_key)
 
     service.key = None
     assert _read(provider.token())['X-Amz-Security-Token'] == 'session/+='

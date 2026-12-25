@@ -384,7 +384,7 @@ def _to_json(
     """Returns a record in the JSON of the web service."""
     return {
         'value': _to_data(value),
-        'key': None if key is None else _to_data(key, text='string'),
+        'key': None if key is None else _to_data(key, str_type='string'),
         'headers': [
             {'name': n, 'value': base64.b64encode(v).decode()}
             for n, v in headers or []
@@ -394,11 +394,11 @@ def _to_json(
     }
 
 
-def _to_data(data: Any, text: str = 'json') -> dict[str, Any]:
-    """Returns a key or a value in JSON, with the type to use for a str."""
+def _to_data(data: Any, str_type: str = 'json') -> dict[str, Any]:
+    """Returns a key or a value in JSON. A str gets the type str_type."""
     if isinstance(data, bytes):
         return {'type': 'binary', 'data': base64.b64encode(data).decode()}
-    return {'type': text if isinstance(data, str) else 'json', 'data': data}
+    return {'type': str_type if isinstance(data, str) else 'json', 'data': data}
 
 
 def _to_record(
