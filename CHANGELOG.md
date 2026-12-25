@@ -21,7 +21,6 @@ This release also adds namespaces of your own, topics with several partitions, a
 | `diaspora-event-sdk[kafka-python]` | `diaspora-event-sdk`. It always installs kafka-python. |
 | kafka-python 2 | kafka-python 3.0.13 or later. Its [release notes](https://github.com/dpkp/kafka-python/releases/tag/3.0.0) list what changed. |
 | `diaspora_event_sdk.sdk.web_client`, `diaspora_event_sdk.sdk.rest_consumer` | `from diaspora_event_sdk import Client, WebAPIError` |
-| `diaspora_event_sdk.__version__` | `importlib.metadata.version('diaspora-event-sdk')` |
 | `DEFAULT_CLIENT_ID` | Delete it. |
 
 ### Client
@@ -36,6 +35,7 @@ This release also adds namespaces of your own, topics with several partitions, a
 | `delete_topic(topic)`, for a topic that may not exist | The same, and catch the `WebAPIError` with the code `NOT_FOUND`. It used to succeed. |
 | `list_namespaces()['namespaces']` | `list_topics()`, which returns the full name of each topic. `list_namespaces()` now returns a list with the name and access of each namespace. |
 | `Client(environment)`, `get_globus_app(environment)`, `DIASPORA_SDK_ENVIRONMENT`, `DIASPORA_SCOPE` | Delete them. To use another web service, set `DIASPORA_SDK_URL` to its address. |
+| `DIASPORA_SDK_CLIENT_ID` without a secret | Delete it. It now counts only together with `DIASPORA_SDK_CLIENT_SECRET`. |
 | `client.web_client` | `client`. It is now a `globus_sdk.BaseClient` itself. |
 | `client.web_service_address` | `client.base_url`, which ends in `/api/v4` |
 | `client.app`, `client.DIASPORA_RESOURCE_SERVER` | To get a token, see [Workers that get a token](https://github.com/globus-labs/diaspora-event-sdk/blob/main/README.md#workers-that-get-a-token). |
