@@ -1,215 +1,121 @@
+"""kafka-python's clients, signed in to Octopus."""
+
+import base64
 import json
-import logging
 import time
-import uuid
-import warnings
+import urllib.parse
+from collections.abc import Callable
 from typing import Any
 
-from .aws_iam_msk import generate_auth_token
-from .client import Client
+import globus_sdk
+import kafka
+import kafka.serializer.json
+from kafka.net.sasl import msk, oauth
 
-# File-level logger
-logger = logging.getLogger(__name__)
+from diaspora_event_sdk.sdk import client
 
-# If kafka-python is not installed, Kafka functionality is not available through diaspora-event-sdk.
-kafka_available = True
-kafka_import_error: Exception | None = None
-try:
-    import os
+_REGION = 'us-east-1'
+_HOST = f'kafka.{_REGION}.amazonaws.com'
 
-    import kafka  # type: ignore[import,import-not-found]
+# kafka-python signs in again when 5% to 15% of the 15 minutes are left. The
+# key of that sign-in has to be a new one.
+_RENEW_SECONDS = 300
 
-    if not kafka.__version__.startswith("2."):
-        raise ImportError(f"kafka-python {kafka.__version__} is not supported")
 
-    from kafka import KafkaConsumer as KCons  # type: ignore[import,import-not-found]
-    from kafka import KafkaProducer as KProd  # type: ignore[import,import-not-found]
-    from kafka.errors import (  # type: ignore[import,import-not-found]
-        KafkaTimeoutError,
-        TopicAuthorizationFailedError,
+class _TokenProvider(oauth.AbstractTokenProvider):
+    """Signs a Kafka client in, with an access key that it keeps renewing."""
+
+    def __init__(self, create_key: Callable[[], dict[str, Any]]) -> None:
+        self._create_key = create_key
+        self.key = create_key()
+
+    def token(self) -> str:
+        """Returns a token for one sign-in. kafka-python asks for each."""
+        if self.key['expires_at'] - time.time() < _RENEW_SECONDS:
+            try:
+                self.key = self._create_key()
+            except globus_sdk.GlobusError:
+                if self.key['expires_at'] <= time.time():
+                    time.sleep(1)  # since kafka-python asks again at once
+                    raise
+        return _msk_token(self.key)
+
+
+def _msk_token(key: dict[str, Any]) -> str:
+    """Returns a token for Amazon MSK: a signed URL, in base64."""
+    signer = msk.AwsMskIamClient(
+        _HOST,
+        key['access_key'],
+        key['secret_key'],
+        _REGION,
+        key['session_token'],
     )
-    from kafka.sasl.oauth import (  # type: ignore[import,import-not-found]
-        AbstractTokenProvider,
-    )
-
-    class MSKTokenProvider(AbstractTokenProvider):
-        def token(self):
-            token, _ = generate_auth_token("us-east-1")
-            return token
-# Any failure, not only ImportError, must leave the rest of the SDK usable;
-# the stubs raise kafka_import_error when they are used.
-except Exception as e:  # noqa: BLE001
-    kafka_available = False
-    kafka_import_error = e
-    # Fallback if kafka-python is not available
-    TopicAuthorizationFailedError = Exception
-    KafkaTimeoutError = Exception
+    signed = json.loads(signer.first_message())
+    names = [
+        'Action',
+        'X-Amz-Algorithm',
+        'X-Amz-Credential',
+        'X-Amz-Date',
+        'X-Amz-Expires',
+        'X-Amz-Security-Token',
+        'X-Amz-SignedHeaders',
+        'X-Amz-Signature',
+    ]
+    query = urllib.parse.urlencode({n: signed[n.lower()] for n in names})
+    url = f'https://{_HOST}/?{query}&User-Agent=diaspora-event-sdk'
+    return base64.urlsafe_b64encode(url.encode()).decode().rstrip('=')
 
 
-def _json_serializer(value: Any) -> bytes:
-    return json.dumps(value).encode("utf-8")
-
-
-def get_diaspora_config(
-    extra_configs: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    """
-    Retrieve default Diaspora event fabric connection configurations for Kafka clients.
-    Merges default configurations with custom ones provided.
-    """
-
-    try:
-        client = Client()
-        keys = client.create_key()  # create or retrieve key
-        os.environ["OCTOPUS_AWS_ACCESS_KEY_ID"] = keys["access_key"]
-        os.environ["OCTOPUS_AWS_SECRET_ACCESS_KEY"] = keys["secret_key"]
-        os.environ["OCTOPUS_BOOTSTRAP_SERVERS"] = keys["endpoint"]
-
-    except Exception as e:
-        raise RuntimeError("Failed to retrieve Kafka keys") from e
-
-    conf = {
-        "bootstrap_servers": os.environ["OCTOPUS_BOOTSTRAP_SERVERS"],
-        "security_protocol": "SASL_SSL",
-        "sasl_mechanism": "OAUTHBEARER",
-        "api_version": (3, 8, 1),
-        "sasl_oauth_token_provider": MSKTokenProvider(),
+def _sign_in_config() -> dict[str, Any]:
+    """Returns the arguments that sign a client of kafka-python in."""
+    provider = _TokenProvider(client.Client().create_key)
+    return {
+        'bootstrap_servers': provider.key['bootstrap_servers'],
+        'security_protocol': 'SASL_SSL',
+        'sasl_mechanism': 'OAUTHBEARER',
+        'sasl_oauth_token_provider': provider,
     }
-    conf.update(extra_configs or {})
-    return conf
 
 
-if kafka_available:
+class KafkaProducer(kafka.KafkaProducer):
+    """kafka-python's KafkaProducer, signed in as the user of Client().
 
-    class KafkaProducer(KProd):
-        """
-        Wrapper around KProd that:
-        - Requires at least one topic
-        - Sets a default JSON serializer
-        - Does NOT block until topics have partition metadata
-        """
+    It takes the same arguments, and has the same methods. Values are written
+    as JSON, unless you pass a value_serializer. With value_serializer=None,
+    they are bytes. Topics go by their full names:
 
-        def __init__(self, *topics, **configs):
-            if not topics:
-                raise ValueError("KafkaProducer requires at least one topic")
-            self.topics = topics
+        with KafkaProducer() as producer:
+            producer.send('ns-456789abcdef.readings', {'t': 21.5})
 
-            if "value_serializer" not in configs:
-                configs["value_serializer"] = _json_serializer
-
-            super().__init__(**get_diaspora_config(configs))
-            # Note: We do NOT block on metadata here
-
-    class KafkaConsumer(KCons):
-        def __init__(self, *topics, **configs):
-            if not topics:
-                raise ValueError("KafkaConsumer requires at least one topic")
-            self.topics = topics
-
-            super().__init__(*topics, **get_diaspora_config(configs))
-            # Note: We do NOT block on metadata here
-
-
-else:
-
-    def _kafka_unavailable(name: str) -> None:
-        # kafka-python not installed: warn, as before. Installed but
-        # incompatible (e.g. a version outside the supported range): raise.
-        error = kafka_import_error
-        if isinstance(error, ModuleNotFoundError) and error.name == "kafka":
-            warnings.warn(
-                f"{name} is not available. Initialization is a no-op.",
-                RuntimeWarning,
-            )
-            return
-        raise ImportError(
-            f"{name} needs kafka-python>=2.1,<3: {error!r}. "
-            'Install it with: pip install "kafka-python>=2.1,<3"'
-        ) from error
-
-    # Create dummy classes that warn, or raise, when instantiated
-    class KafkaProducer:  # type: ignore[no-redef]
-        def __init__(self, *args, **kwargs):
-            _kafka_unavailable("KafkaProducer")
-
-    class KafkaConsumer:  # type: ignore[no-redef]
-        def __init__(self, *args, **kwargs):
-            _kafka_unavailable("KafkaConsumer")
-
-
-def reliable_client_creation() -> str:
+    Make it in the process that uses it, since it does not survive a fork.
     """
-    Reliably create a client and test topic operations with retry logic.
 
-    Returns:
-        str: The full topic name in format "namespace.topic-name"
+    # Without it, a failed sign-in also prints an AttributeError. kafka-python
+    # closes the producer even then, and close() reads its config.
+    config = kafka.KafkaProducer.DEFAULT_CONFIG
+
+    def __init__(self, **configs: Any) -> None:
+        defaults = _sign_in_config()
+        defaults['value_serializer'] = kafka.serializer.json.JsonSerializer()
+        super().__init__(**defaults | configs)  # type: ignore[no-untyped-call]
+
+
+class KafkaConsumer(kafka.KafkaConsumer):
+    """kafka-python's KafkaConsumer, signed in as the user of Client().
+
+    It takes the same arguments, and has the same methods. Topics and groups go
+    by their full names:
+
+        with KafkaConsumer(
+            'ns-456789abcdef.readings',
+            group_id='ns-456789abcdef.workers',
+            auto_offset_reset='earliest',
+        ) as consumer:
+            for record in consumer:
+                print(json.loads(record.value))
+
+    Make it in the process that uses it, since it does not survive a fork.
     """
-    # Without a usable kafka-python every attempt fails, and each failed
-    # attempt deletes the user
-    if not kafka_available:
-        raise ImportError(
-            "reliable_client_creation needs kafka-python>=2.1,<3: "
-            f"{kafka_import_error!r}"
-        ) from kafka_import_error
-    attempt = 0
-    while True:
-        attempt += 1
-        if attempt > 1:
-            time.sleep(5)
 
-        topic_name = None
-        kafka_topic = None
-        client = None
-        try:
-            client = Client()
-            key_result = client.create_key()
-
-            # If status is not success, throw exception
-            if key_result.get("status") != "success":
-                raise RuntimeError(
-                    f"Failed to create key: {key_result.get('message', 'Unknown error')}"
-                )
-
-            # If key is fresh (just created), wait for IAM policy to propagate
-            if key_result.get("fresh", False):
-                time.sleep(8)
-
-            topic_name = f"topic-{str(uuid.uuid4())[:5]}"
-            kafka_topic = f"{client.namespace}.{topic_name}"
-
-            # If status is not success, throw exception
-            topic_result = client.create_topic(topic_name)
-            if topic_result.get("status") != "success":
-                raise RuntimeError(
-                    f"Failed to create topic: {topic_result.get('message', 'Unknown error')}"
-                )
-            time.sleep(3)  # Wait after topic creation before produce
-
-            producer = KafkaProducer(kafka_topic)
-            for i in range(3):
-                future = producer.send(
-                    kafka_topic, {"message_id": i + 1, "content": f"Message {i + 1}"}
-                )
-                future.get(timeout=30)
-            producer.close()
-            time.sleep(2)  # Wait for the produced messages to be consumed
-
-            consumer = KafkaConsumer(kafka_topic, auto_offset_reset="earliest")
-            consumer.poll(timeout_ms=10000)
-            consumer.close()
-
-            client.delete_topic(topic_name)
-            return kafka_topic
-        except Exception as e:  # noqa: BLE001 - any failure is retried
-            logger.info(f"Error in attempt {attempt}: {type(e).__name__}: {e!s}")
-            if client:
-                try:
-                    if topic_name:
-                        client.delete_topic(topic_name)
-                except Exception:
-                    logger.debug("Failed to delete the test topic", exc_info=True)
-                try:
-                    client.delete_user()
-                except Exception:
-                    logger.debug("Failed to delete the user", exc_info=True)
-            continue
+    def __init__(self, *topics: str, **configs: Any) -> None:
+        super().__init__(*topics, **_sign_in_config() | configs)  # type: ignore[no-untyped-call]

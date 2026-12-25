@@ -1,1 +1,3 @@
-__version__ = "0.5.1"
+"""The version of the SDK. A release has the tag v<version>."""
+
+__version__ = '0.6.0'

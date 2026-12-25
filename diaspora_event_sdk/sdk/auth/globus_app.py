@@ -1,42 +1,66 @@
-# Adapted from globus-compute SDK (Apache 2.0)
-# https://github.com/globus/globus-compute/blob/68b1174cc06d4e91f49663128951a0c0080abef9/compute_sdk/globus_compute_sdk/sdk/auth/globus_app.py
-from __future__ import annotations
+"""Who Client() signs in as."""
 
 import os
-import platform
+import pathlib
+import threading
+from collections.abc import Mapping
 
-from globus_sdk import ClientApp, GlobusApp, GlobusAppConfig, UserApp
+import globus_sdk
+import globus_sdk.token_storage
 
-from .client_login import get_client_creds
-from .token_storage import get_token_storage
-
-DEFAULT_CLIENT_ID = "c5d4fab4-7f0d-422e-b0c8-5c74329b52fe"
+_CLIENT_ID = 'c5d4fab4-7f0d-422e-b0c8-5c74329b52fe'  # the SDK's own
 
 
-def get_globus_app(environment: str | None = None) -> GlobusApp:
-    environment = environment or os.getenv("GLOBUS_SDK_ENVIRONMENT")
-    app_name = platform.node()
-    client_id, client_secret = get_client_creds()
-    config = GlobusAppConfig(
-        token_storage=get_token_storage(environment=environment),
-        request_refresh_tokens=True,
-    )
+class _Storage(globus_sdk.token_storage.SQLiteTokenStorage):
+    """Lets several threads renew their token at the same time.
 
-    if client_id and client_secret:
-        return ClientApp(
-            app_name=app_name,
-            client_id=client_id,
+    They share one connection to the database, which only one thread may use at
+    a time. Threads that only read are not locked, since a process that forks
+    in the meantime could hang.
+    """
+
+    _lock = threading.Lock()
+
+    def store_token_data_by_resource_server(
+        self, tokens: Mapping[str, globus_sdk.token_storage.TokenStorageData]
+    ) -> None:
+        with self._lock:
+            super().store_token_data_by_resource_server(tokens)
+
+
+def get_globus_app() -> globus_sdk.GlobusApp:
+    """Returns the app of globus-sdk that Client() signs in with.
+
+    A person signs in through a link, once. The login is stored for later
+    programs, in ~/.diaspora or in the folder that DIASPORA_USER_DIR names.
+
+    A program signs itself in if DIASPORA_SDK_CLIENT_ID and
+    DIASPORA_SDK_CLIENT_SECRET are set, to the ID and the secret of a Globus
+    client. It is then a user of its own, and not the person who runs it.
+    """
+    name = 'diaspora-event-sdk'  # which the sign-in page of Globus shows
+    client_secret = os.environ.get('DIASPORA_SDK_CLIENT_SECRET')
+    if client_secret:
+        return globus_sdk.ClientApp(
+            name,
+            client_id=os.environ['DIASPORA_SDK_CLIENT_ID'],
             client_secret=client_secret,
-            config=config,
+            config=globus_sdk.GlobusAppConfig(token_storage='memory'),
         )
-
-    elif client_secret:
-        raise ValueError(
-            "Both DIASPORA_SDK_CLIENT_ID and DIASPORA_SDK_CLIENT_SECRET must "
-            "be set to use a client identity. Either set both environment "
-            "variables, or unset them to use a normal login."
-        )
-
-    else:
-        client_id = client_id or DEFAULT_CLIENT_ID
-        return UserApp(app_name=app_name, client_id=client_id, config=config)
+    folder = pathlib.Path(
+        os.environ.get('DIASPORA_USER_DIR') or pathlib.Path.home() / '.diaspora'
+    )
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    storage = _Storage(
+        folder / 'storage.db',
+        namespace='user/production',  # as in older releases
+        # A Kafka client renews its access key in a thread of its own.
+        connect_params={'check_same_thread': False},
+    )
+    return globus_sdk.UserApp(
+        name,
+        client_id=_CLIENT_ID,
+        config=globus_sdk.GlobusAppConfig(
+            token_storage=storage, request_refresh_tokens=True
+        ),
+    )
