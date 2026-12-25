@@ -1,0 +1,121 @@
+# Changelog
+
+## 0.6.0
+
+Every SDK before 0.6.0 stops working on the day of this release, because the web service of Octopus changes with it. Upgrade first, on every machine that uses Octopus:
+
+```bash
+pip install -U diaspora-event-sdk
+```
+
+If your environment pins `kafka-python<3`, remove the pin. With it, pip can keep the old SDK and report no error.
+
+Your topics, their records and your Globus sign-in stay. Then find the names from your code in the tables below. A program that only reads with `KafkaConsumer` often needs no change.
+
+This release also adds namespaces of your own, topics with several partitions, and permissions for other users. The [Octopus spec](https://claude.ai/artifact/14swARMreaRy35FJQxDexK) describes them.
+
+### Installation and imports
+
+| In your code today | Write instead |
+| --- | --- |
+| `diaspora-event-sdk[kafka-python]` | `diaspora-event-sdk`. It always installs kafka-python. |
+| kafka-python 2 | kafka-python 3.0.13 or later. Its [release notes](https://github.com/dpkp/kafka-python/releases/tag/3.0.0) list what changed. |
+| `diaspora_event_sdk.sdk.web_client`, `diaspora_event_sdk.sdk.rest_consumer` | `from diaspora_event_sdk import Client, WebAPIError` |
+| `DEFAULT_CLIENT_ID` | Delete it. |
+
+### Client
+
+| In your code today | Write instead |
+| --- | --- |
+| `result['status']`, `result['message']` | `try` and `except WebAPIError as error`, with `error.code` and `error.message`. A refused call used to return a dictionary with the status `failure`. It now raises. |
+| `error.error_code`, such as `40403` | `error.code`, such as `'NOT_FOUND'` |
+| `create_user()` | Delete it. A user needs no set-up. |
+| `create_topic(topic)['topics']` | `list_topics()`. `create_topic()` returns nothing. |
+| `recreate_topic(topic)` | `reset_topic(topic)` |
+| `delete_topic(topic)`, for a topic that may not exist | The same, and catch the `WebAPIError` with the code `NOT_FOUND`. It used to succeed. |
+| `list_namespaces()['namespaces']` | `list_topics()`, which returns the full name of each topic. `list_namespaces()` now returns a list with the name and access of each namespace. |
+| `Client(environment)`, `get_globus_app(environment)`, `DIASPORA_SDK_ENVIRONMENT`, `DIASPORA_SCOPE` | Delete them. To use another web service, set `DIASPORA_SDK_URL` to its address. |
+| `DIASPORA_SDK_CLIENT_ID` without a secret | Delete it. It now counts only together with `DIASPORA_SDK_CLIENT_SECRET`. |
+| `client.web_client` | `client`. It is now a `globus_sdk.BaseClient` itself. |
+| `client.web_service_address` | `client.base_url`, which ends in `/api/v4` |
+| `client.app`, `client.DIASPORA_RESOURCE_SERVER` | To get a token, see [Workers that get a token](https://github.com/globus-labs/diaspora-event-sdk/blob/main/README.md#workers-that-get-a-token). |
+
+The SDK no longer repeats a request that failed. If a write fails, look whether the records are there before you write them again.
+
+### Kafka clients and access keys
+
+| In your code today | Write instead |
+| --- | --- |
+| `KafkaProducer(topic)` | `KafkaProducer()`. Only `send()` names the topic. |
+| `except RuntimeError` around a Kafka client | `except globus_sdk.GlobusError` for the sign-in, and `except kafka.errors.KafkaError` for Kafka |
+| `NoBrokersAvailable` | `kafka.errors.KafkaTimeoutError` |
+| `kafka_available` | Delete it. kafka-python is always there. |
+| `reliable_client_creation()` | Delete it. A new access key works at once. |
+| `generate_auth_token()`, `MSKTokenProvider`, `get_diaspora_config()` | `KafkaProducer()` and `KafkaConsumer()`, which sign in by themselves |
+| `OCTOPUS_AWS_ACCESS_KEY_ID`, `OCTOPUS_AWS_SECRET_ACCESS_KEY`, `OCTOPUS_BOOTSTRAP_SERVERS` | The reply of `create_key()`. The SDK no longer sets these variables. |
+| `create_key()['endpoint']` | `create_key()['bootstrap_servers']` |
+| `create_key()['create_date']`, `create_key()['fresh']` | Delete them. Each call returns a new key, and `expires_at` says when it ends. |
+| `delete_key()` | Delete it. A key ends by itself after 15 minutes. |
+
+- **A Kafka library other than the SDK's** now needs `session_token` next to `access_key` and `secret_key`, and a new key before `expires_at`. The keys of older releases are deleted, so do not keep a saved one.
+- **A worker that gets an access key** from another machine can use it for only 15 minutes. Send it [a token](https://github.com/globus-labs/diaspora-event-sdk/blob/main/README.md#workers-that-get-a-token) instead.
+
+### Write records over HTTP
+
+| In your code today | Write instead |
+| --- | --- |
+| `produce(topic, value, namespace=ns)` | `produce(f'{ns}.{topic}', value)`. The same holds for `produce_batch()`. |
+| `timestamp=when` | `timestamp_ms=int(when.timestamp() * 1000)` |
+| `headers={'unit': 'C'}` | `headers=[('unit', b'C')]` |
+| `value_type='STRING'` | `text.encode()` as the value. Bytes are written as they are. |
+| `key_type='JSON'`, for a `str` | `json.dumps(key).encode()` as the key |
+| Any other `value_type` or `key_type` | Delete it. The Python type decides, as it did without these arguments. |
+| `reply['partition_id']`, `reply['topic_name']`, `reply['timestamp']` | `reply['partition']`. The reply holds only `partition` and `offset`. |
+| `'id'` in a record of `produce_batch()` | Delete it. The reply has the order of the records. |
+| `reply['successes']`, `reply['failures']` | The reply itself, a list with the `partition` and `offset` of each record. If one record is not valid, the call raises, and none is written. |
+| A record over 1 MB, or a batch over 4 MiB | `KafkaProducer(max_request_size=8_000_000)` for a large record, and smaller batches |
+| HTTP requests to `/api/v2` or `/api/v3` | The routes under `/api/v4`, in the chapter HTTP API of the spec |
+
+### Read records over HTTP
+
+`Client.read()`, `committed()` and `commit()` replace `RESTConsumer`. A program like this one:
+
+```python
+with RESTConsumer(
+    'my-group', format='json', auto_offset_reset='earliest'
+) as consumer:
+    consumer.subscribe(['my-topic'])
+    for record in consumer.fetch(timeout_ms=5000):
+        print(record['offset'], record['value'])
+    consumer.commit()
+```
+
+becomes:
+
+```python
+client = Client()
+offsets = client.committed('my-group', 'my-topic')
+records, offsets[0] = client.read(
+    'my-topic',
+    partition=0,
+    offset=offsets.get(0, 'earliest'),
+    timeout_ms=5000,
+)
+for record in records:
+    print(record.offset, record.value)
+client.commit('my-group', 'my-topic', offsets)
+```
+
+| In your code today | Write instead |
+| --- | --- |
+| `record['value']` | `record.value`. A record is a `ConsumerRecord` of kafka-python, and its headers are pairs of a name and bytes. |
+| `format='binary'`, or no `format` | `value_format='binary'`. The default is now `'json'`. A key is text, or bytes if it is not text. |
+| `commit({('my-topic', 0): 41})`, the last offset that you read | `commit('my-group', 'my-topic', {0: 42})`, the next offset to read |
+| `seek()`, `seek_to_beginning()`, `seek_to_end()` | The argument `offset` of `read()`: a number, `'earliest'` or `'latest'` |
+| `auto_offset_reset='latest'`, or no `auto_offset_reset` | `offset='latest'`. The default is now `'earliest'`. |
+| `auto_commit_enable=True` | `commit()` after each read |
+| `fetch(timeout_ms=30000)` | `timeout_ms=10000`, which is the longest wait. Without it, `read()` does not wait. |
+| `subscribe()`, `assign()`, `close()`, `CommitLostError` | Delete them. The service keeps no consumer that could be lost. |
+| A group's name with a dot, such as `lab.workers` | A name without a dot. The part before a dot is now the namespace. |
+
+Two programs that read as one group now both get every record. Until now, one of them waited. To divide the work, give each program its own partitions.
