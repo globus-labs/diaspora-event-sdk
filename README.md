@@ -1,107 +1,108 @@
-# Diaspora Event Fabric SDK
+# Diaspora Event SDK
 
-[![pre-commit.ci status](https://results.pre-commit.ci/badge/github/globus-labs/diaspora-event-sdk/main.svg)](https://results.pre-commit.ci/latest/github/globus-labs/diaspora-event-sdk/main)
-[![Tests](https://github.com/globus-labs/diaspora-event-sdk/actions/workflows/tests.yml/badge.svg)](https://github.com/globus-labs/diaspora-event-sdk/actions/workflows/tests.yml)
-[![Release](https://github.com/globus-labs/diaspora-event-sdk/actions/workflows/release.yml/badge.svg)](https://github.com/globus-labs/diaspora-event-sdk/actions/workflows/release.yml)
-[![GitHub Release](https://img.shields.io/github/v/release/globus-labs/diaspora-event-sdk?color=teal)](https://github.com/globus-labs/diaspora-event-sdk/releases)
-[![PyPI Version](https://img.shields.io/pypi/v/diaspora-event-sdk?color=teal)](https://pypi.org/project/diaspora-event-sdk/)
-[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
-[![Python Versions](https://img.shields.io/pypi/pyversions/diaspora-event-sdk.svg)](https://pypi.org/project/diaspora-event-sdk/)
+[![PyPI](https://img.shields.io/pypi/v/diaspora-event-sdk)](https://pypi.org/project/diaspora-event-sdk/)
+[![Tests](https://github.com/globus-labs/diaspora-event-sdk/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/globus-labs/diaspora-event-sdk/actions/workflows/tests.yml)
 
-Octopus, the event fabric of the Diaspora project, lets programs write records to Kafka topics in the cloud and read them from anywhere. This package is its Python SDK.
+Octopus is the event fabric of the [Diaspora project](https://diaspora-project.github.io/). One program writes records to a topic in the cloud, such as the readings of an instrument, and others read them from anywhere. This package is the Python SDK of Octopus.
 
-## Installation
+## Install
 
 ```bash
 pip install -U "diaspora-event-sdk>=0.6"
 ```
 
-If pip fails, use Python 3.10 or later, and remove a pin such as `kafka-python<3`. Older releases of the SDK no longer work. The [changelog](https://github.com/globus-labs/diaspora-event-sdk/blob/main/CHANGELOG.md) says what to change in your program.
+You need Python 3.10 or later. Older releases of the SDK no longer work. The [changelog](https://github.com/globus-labs/diaspora-event-sdk/blob/main/CHANGELOG.md) says what to change in your program.
 
 ## First program
 
-This program signs in, creates a topic, writes a record and reads it:
+This program creates a topic, writes a record and reads it:
 
 ```python
+import json
+
 from diaspora_event_sdk import Client, KafkaConsumer, KafkaProducer
 
-client = Client()  # prints a link to sign in with Globus the first time
+client = Client()
 topic = f'{client.namespace}.readings'
-group = f'{client.namespace}.workers'
-client.create_topic(topic, num_partitions=2)
+client.create_topic(topic)
 
 with KafkaProducer() as producer:
-    producer.send(topic, {'t': 21.5}, key=b'lab-3')
+    producer.send(topic, {'celsius': 21.5})
 
 with KafkaConsumer(
-    topic, group_id=group, auto_offset_reset='earliest'
+    topic,
+    group_id=f'{client.namespace}.my-readers',
+    auto_offset_reset='earliest',
+    consumer_timeout_ms=15_000,  # Stop after 15 seconds without a record.
 ) as consumer:
-    for record in consumer:  # waits for more records until you press Ctrl-C
-        print(record.value)  # b'{"t": 21.5}'
+    for record in consumer:
+        print(json.loads(record.value))
 ```
 
-`KafkaProducer` and `KafkaConsumer` are [kafka-python](https://kafka-python.readthedocs.io/)'s own classes, already signed in. `send()` does not wait. To see whether it worked, call `.get()` on its result. A topic keeps its records in one or more partitions, for at least 7 days. A group saves how far its readers have read, and the next run continues there. Topics and groups are in a namespace, and `client.namespace` is your default one.
+The first time, it prints a link. Open it, sign in with Globus, and paste the code that you get. Then the program prints `{'celsius': 21.5}`, and ends 15 seconds later.
 
-If every call fails with an `AuthAPIError`, such as after 6 months without use, run `Client().logout()` and sign in again.
+- A topic keeps each record for at least 7 days. `client.delete_topic(topic)` deletes it earlier, with all its records.
+- A group saves how far it has read. If you run the program again, it prints only the new record.
+- Topics and groups are in a namespace. `client.namespace` is your default one.
+- `KafkaProducer` and `KafkaConsumer` are [kafka-python](https://kafka-python.readthedocs.io/)'s own classes, already signed in.
+- `send()` does not wait. To see whether it worked, call `.get()` on its result.
 
-## Records over HTTP
+If every call fails with an `AuthAPIError`, call `Client().logout()` and sign in again. This happens after 6 months without use.
 
-Kafka clients connect to port 9198, which some networks block. There, use the `Client`, over HTTPS:
+## Where port 9198 is blocked
+
+If a Kafka client fails with `Unable to bootstrap`, your network blocks port 9198. There, use the `Client`, over HTTPS:
 
 ```python
 from diaspora_event_sdk import Client
 
 client = Client()
 client.create_topic('results')
-client.produce('results', {'step': 1, 'loss': 0.52}, key='job-42')
+client.produce('results', {'step': 1, 'loss': 0.52})
 
 records, next_offset = client.read('results', partition=0)
 for record in records:
-    print(record.key, record.value)  # job-42 {'step': 1, 'loss': 0.52}
+    print(record.value)  # {'step': 1, 'loss': 0.52}
 ```
 
-`read()` covers one partition, and starts at its oldest record unless you pass `offset=next_offset`. To save the offset for the next run, use `commit()` and `committed()`, as in [records_over_http.ipynb](https://github.com/globus-labs/diaspora-event-sdk/blob/main/diaspora_event_sdk/examples/records_over_http.ipynb). The short name `results` means the topic in your default namespace. Kafka clients need full names.
+The short name `results` means the topic in your default namespace. The next time, pass `offset=next_offset` to read only new records.
 
 ## Share a topic
 
-Ask the other person for their `client.subject_openid`, which is their Globus ID. Then let them read your topic, or read and write with `'write'`:
+Ask the other person for their Globus ID, which is their `client.subject_openid`. With `'write'` in place of `'read'`, they can also write:
 
 ```python
-client.share_topic('results', bob_id, 'read')
+client.share_topic('results', their_id, 'read')
 ```
 
-They use the topic by its full name:
-
-```python
-records, next_offset = client.read('ns-456789abcdef.results', partition=0)
-```
+They use the full name of the topic, such as `ns-456789abcdef.results`.
 
 ## Programs that sign themselves in
 
-A program that runs without you signs in with an ID and a secret of its own. Register it as a **Service Account** in the [Globus developer settings](https://app.globus.org/settings/developers), and create a client secret there. Then set both where the program runs:
+A program can also be a user of its own, and sign in without you. Register it as a **Service Account** in the [Globus developer settings](https://app.globus.org/settings/developers), and create a client secret there. Then set its ID and its secret where the program runs:
 
 ```bash
 export DIASPORA_SDK_CLIENT_ID=...
 export DIASPORA_SDK_CLIENT_SECRET=...
 ```
 
-The program is then a user of its own, with its own default namespace. To let it use your topic, share the topic with its client ID.
+To let the program use your topic, share the topic with its client ID.
 
 ## Workers that get a token
 
-A worker on another machine can act as you, with a token that you send it. Get the token where you or your program is signed in:
+A worker on another machine can act as you if you send it a token. Get the token where you are signed in:
 
 ```python
 from diaspora_event_sdk import Client, get_globus_app
 
 app = get_globus_app()
 client = Client(app=app)
-# The client signs a program in, and the app signs a person in.
+# The app signs a person in, and the client signs a program in.
 authorizer = client.authorizer or app.get_authorizer(client.resource_server)
 token = authorizer.get_authorization_header().removeprefix('Bearer ')
 ```
 
-The worker needs the token and the topic's full name:
+The worker uses the token, and the full name of the topic:
 
 ```python
 import globus_sdk
@@ -109,17 +110,22 @@ import globus_sdk
 from diaspora_event_sdk import Client
 
 client = Client(authorizer=globus_sdk.AccessTokenAuthorizer(token))
-client.produce('ns-456789abcdef.readings', {'t': 21.5})
+client.produce('ns-456789abcdef.results', {'step': 2, 'loss': 0.41})
 ```
 
-- Keep the token secret. Whoever has it can do everything in Octopus that you can.
-- The token ends at `authorizer.expires_at`, in seconds since 1970. For a longer job, sign the worker in with a client ID and a secret.
-- The Kafka clients do not take a token. Such a worker uses the `Client`.
+Keep the token secret, because it can do everything in Octopus that you can. It ends at `authorizer.expires_at`, in seconds since 1970. For a longer job, use an ID and a secret. The Kafka clients do not take a token.
 
-## More
+## Tutorials
 
-- The [Octopus spec](https://claude.ai/artifact/14swARMreaRy35FJQxDexK) describes every method, limit and error, and the HTTP API for other languages.
-- [kafka_clients.ipynb](https://github.com/globus-labs/diaspora-event-sdk/blob/main/diaspora_event_sdk/examples/kafka_clients.ipynb) and [records_over_http.ipynb](https://github.com/globus-labs/diaspora-event-sdk/blob/main/diaspora_event_sdk/examples/records_over_http.ipynb) are notebooks to run.
+Each tutorial is a notebook to run:
+
+1. [Watch an instrument](https://github.com/globus-labs/diaspora-event-sdk/blob/main/tutorials/1_watch_an_instrument.ipynb), and go on where you stopped.
+2. [Share the work between workers](https://github.com/globus-labs/diaspora-event-sdk/blob/main/tutorials/2_share_the_work.ipynb), with the partitions of a topic.
+3. [Follow a job on a supercomputer](https://github.com/globus-labs/diaspora-event-sdk/blob/main/tutorials/3_follow_a_job.ipynb) over HTTPS, and share its reports.
+
+## Documentation
+
+The [Octopus Documentation](https://claude.ai/artifact/14swARMreaRy35FJQxDexK) describes every method, limit and error, and the HTTP API for other languages.
 
 ## Acknowledgment
 

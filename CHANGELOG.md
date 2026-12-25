@@ -12,7 +12,7 @@ If pip fails, use Python 3.10 or later, and remove a pin such as `kafka-python<3
 
 Your topics, their records and your Globus sign-in stay. Then find the names from your code in the tables. A program that only uses `KafkaConsumer` often needs no change.
 
-This release also adds namespaces of your own, topics with several partitions, and permissions for other users. The [Octopus spec](https://claude.ai/artifact/14swARMreaRy35FJQxDexK) describes them.
+This release also adds namespaces of your own, topics with several partitions, and permissions for other users. The [Octopus Documentation](https://claude.ai/artifact/14swARMreaRy35FJQxDexK) describes them. The [tutorials](https://github.com/globus-labs/diaspora-event-sdk/tree/main/tutorials) are new notebooks. They are no longer part of the package.
 
 ### Installation and imports
 
@@ -75,7 +75,7 @@ The SDK no longer repeats a request that failed. If a write fails, look whether 
 | `'id'` in a record of `produce_batch()` | Delete it. The reply has the order of the records. |
 | `reply['successes']`, `reply['failures']` | The reply itself, a list. If one record is not valid, the call raises, and none is written. |
 | A record over 1 MB, or a batch over 4 MiB | `KafkaProducer(max_request_size=8_000_000)` for a large record, and smaller batches |
-| HTTP requests to `/api/v2` or `/api/v3` | The routes under `/api/v4`, in the chapter HTTP API of the spec |
+| HTTP requests to `/api/v2` or `/api/v3` | The routes under `/api/v4`, in the chapter HTTP API of the Octopus Documentation |
 
 ### Read records over HTTP
 
