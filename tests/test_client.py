@@ -1,5 +1,6 @@
 """What the Client sends to the web service and to Globus."""
 
+import concurrent.futures
 import io
 import pathlib
 import time
@@ -92,7 +93,9 @@ def test_expired_token_is_renewed(person: diaspora_event_sdk.Client) -> None:
         },
     )
     responses.get(TOPICS, json={'topics': []}, match=[_with('new token')])
-    assert person.list_topics() == []
+    # A Kafka client also calls from a thread of its own.
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        assert pool.submit(person.list_topics).result() == []
 
 
 @responses.activate
@@ -111,6 +114,18 @@ def test_failed_request_is_not_repeated(
     responses.assert_call_count(records, 2)
 
 
+@responses.activate
+def test_read_sends_its_arguments(person: diaspora_event_sdk.Client) -> None:
+    topic = 'ns-456789abcdef.readings'
+    query = {'offset': 'latest', 'timeout_ms': 5000, 'value_format': 'binary'}
+    responses.get(
+        f'{TOPICS}/{topic}/partitions/0/records',
+        json={'records': [], 'next_offset': 7},
+        match=[responses.matchers.query_param_matcher(query)],
+    )
+    assert person.read(topic, 0, 'latest', 5000, 'binary') == ([], 7)
+
+
 def test_nan_is_refused(person: diaspora_event_sdk.Client) -> None:
     with pytest.raises(ValueError, match='JSON'):
         person.produce('ns-456789abcdef.readings', {'t': float('nan')})
@@ -118,7 +133,9 @@ def test_nan_is_refused(person: diaspora_event_sdk.Client) -> None:
 
 @responses.activate
 def test_login_that_globus_no_longer_accepts(
-    person: diaspora_event_sdk.Client, monkeypatch: pytest.MonkeyPatch
+    person: diaspora_event_sdk.Client,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     responses.get(TOPICS, status=401)
     responses.post(
@@ -131,3 +148,5 @@ def test_login_that_globus_no_longer_accepts(
     monkeypatch.setattr('sys.stdin', io.StringIO())  # nobody enters a code
     with pytest.raises(EOFError):
         diaspora_event_sdk.Client()  # starts a new sign-in at once
+    # The link that it prints asks for Octopus.
+    assert f'{SERVICE_ID}%2Faction_all' in capsys.readouterr().out
