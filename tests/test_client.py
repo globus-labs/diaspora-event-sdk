@@ -13,10 +13,7 @@ import responses
 
 import diaspora_event_sdk
 
-TOPICS = (
-    'https://diaspora-web-service.qpp943wkvr7b2.us-east-1'
-    '.cs.amazonlightsail.com/api/v4/topics'
-)
+TOPICS = 'https://diaspora-web-service.qpp943wkvr7b2.us-east-1.cs.amazonlightsail.com/api/v4/topics'
 GLOBUS = 'https://auth.globus.org/v2/oauth2'
 SERVICE_ID = '2b9d2f5c-fa32-45b5-875b-b24cd343b917'
 SCOPES = {

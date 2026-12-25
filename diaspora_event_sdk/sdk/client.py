@@ -12,10 +12,7 @@ from kafka.consumer import fetcher
 
 from diaspora_event_sdk.sdk.auth import globus_app
 
-_URL = (
-    'https://diaspora-web-service.qpp943wkvr7b2.us-east-1'
-    '.cs.amazonlightsail.com'
-)
+_URL = 'https://diaspora-web-service.qpp943wkvr7b2.us-east-1.cs.amazonlightsail.com'
 _SERVICE_ID = '2b9d2f5c-fa32-45b5-875b-b24cd343b917'  # in Globus
 _SCOPE = f'https://auth.globus.org/scopes/{_SERVICE_ID}/action_all'
 
