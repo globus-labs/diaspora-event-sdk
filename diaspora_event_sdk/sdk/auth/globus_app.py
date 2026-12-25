@@ -2,7 +2,6 @@
 
 import os
 import pathlib
-import platform
 
 import globus_sdk
 import globus_sdk.token_storage
@@ -20,7 +19,7 @@ def get_globus_app() -> globus_sdk.GlobusApp:
     DIASPORA_SDK_CLIENT_SECRET are set, to the ID and the secret of a Globus
     client. It is then a user of its own, and not the person who runs it.
     """
-    name = platform.node()
+    name = 'diaspora-event-sdk'  # which the sign-in page of Globus shows
     client_secret = os.environ.get('DIASPORA_SDK_CLIENT_SECRET')
     if client_secret:
         return globus_sdk.ClientApp(
@@ -35,7 +34,7 @@ def get_globus_app() -> globus_sdk.GlobusApp:
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     storage = globus_sdk.token_storage.SQLiteTokenStorage(
         folder / 'storage.db',
-        namespace='user/production',
+        namespace='user/production',  # as in older releases
         # A Kafka client renews its access key in a thread of its own.
         connect_params={'check_same_thread': False},
     )
