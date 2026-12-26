@@ -37,7 +37,6 @@ Changelog = "https://github.com/globus-labs/diaspora-event-sdk/blob/main/CHANGEL
 test = [
     "botocore",
     "mypy",
-    "pre-commit",
     "pytest",
     "pytest-xdist",
     "responses",
@@ -87,7 +86,6 @@ ban-relative-imports = "all"
 [tool.mypy]
 packages = ["diaspora_event_sdk", "tests"]
 strict = true
-python_version = "3.10"
 untyped_calls_exclude = ["kafka"]
 
 # kafka-python does not say that it has types, so mypy skips it unless asked.
