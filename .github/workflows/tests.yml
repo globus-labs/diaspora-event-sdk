@@ -39,7 +39,8 @@ jobs:
 
   tests:
     name: tests (Python ${{ matrix.python }})
-    runs-on: ubuntu-latest
+    # Newer images of Ubuntu have no Python 3.9.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
