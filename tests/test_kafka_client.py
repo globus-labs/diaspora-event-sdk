@@ -111,7 +111,7 @@ def test_token_provider_without_the_service(
     assert (service.calls, pauses) == (2, [])
 
     key['expires_at'] -= 10
-    with pytest.raises(kafka.errors.KafkaConnectionError, match='No answer'):
+    with pytest.raises(kafka.errors.NodeNotReadyError, match='No answer'):
         provider.token()
     assert (service.calls, pauses) == (3, [1])
 
@@ -123,7 +123,7 @@ def test_token_provider_without_the_service(
 @responses.activate
 @pytest.mark.parametrize(
     ('status', 'error'),
-    [(502, kafka.errors.KafkaConnectionError), (401, client.WebAPIError)],
+    [(502, kafka.errors.NodeNotReadyError), (401, client.WebAPIError)],
 )
 def test_token_provider_with_a_service_that_refuses(
     status: int, error: type[Exception], monkeypatch: pytest.MonkeyPatch

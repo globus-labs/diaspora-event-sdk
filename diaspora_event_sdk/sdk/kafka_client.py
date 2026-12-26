@@ -41,8 +41,8 @@ class _TokenProvider(oauth.AbstractTokenProvider):
                     answered = not isinstance(error, globus_sdk.NetworkError)
                     if answered and getattr(error, 'http_status', 0) < 500:
                         raise  # the sign-in has ended
-                    # kafka-python only recovers from an error of its own.
-                    raise kafka.errors.KafkaConnectionError(error) from error
+                    # kafka-python tries again only after an error of its own.
+                    raise kafka.errors.NodeNotReadyError(error) from error
         return _msk_token(self.key)
 
 
