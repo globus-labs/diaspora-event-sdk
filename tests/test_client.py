@@ -122,6 +122,16 @@ def test_failed_request_is_not_repeated(
 
 
 @responses.activate
+def test_create_topic_sends_what_is_set(
+    person: diaspora_event_sdk.Client,
+) -> None:
+    topic = 'ns-456789abcdef.readings'
+    body = responses.matchers.json_params_matcher({'num_partitions': 2})
+    responses.put(f'{TOPICS}/{topic}', match=[body])
+    person.create_topic(topic, num_partitions=2)
+
+
+@responses.activate
 def test_read_sends_its_arguments(person: diaspora_event_sdk.Client) -> None:
     topic = 'ns-456789abcdef.readings'
     query = {'offset': 'latest', 'timeout_ms': 5000, 'value_format': 'binary'}
