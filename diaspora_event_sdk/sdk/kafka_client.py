@@ -89,8 +89,8 @@ class KafkaProducer(kafka.KafkaProducer):
 
     It signs in as the user of client, which is a new Client() by default.
 
-    Records that wait for the network go out together, in batches of up to 1 MB
-    unless you pass a batch_size. A single record goes out at once.
+    Records that wait for the network go out together, in batches of up to
+    128 kB unless you pass a batch_size. A single record goes out at once.
 
     Make it in the process that uses it, since it does not survive a fork.
     """
@@ -99,13 +99,15 @@ class KafkaProducer(kafka.KafkaProducer):
     # closes the producer even then, and close() reads its config.
     config = kafka.KafkaProducer.DEFAULT_CONFIG
 
+    # client is a Client, but with that type, mypy would refuse
+    # KafkaProducer(**settings).
     def __init__(self, *, client: Any = None, **configs: Any) -> None:
         defaults = _sign_in_config(client)
         defaults['value_serializer'] = kafka.serializer.json.JsonSerializer()
         # kafka-python sends one batch of a partition, and waits for the answer.
-        # Its own 16 kB are slow far from AWS. This is as much as one request
-        # holds, and as much as a consumer fetches from a partition.
-        defaults['batch_size'] = 1024 * 1024
+        # Its own 16 kB are slow far from AWS. But a batch fails as a whole, so
+        # a larger one loses more records if the network is slow or away.
+        defaults['batch_size'] = 128 * 1024
         super().__init__(**defaults | configs)  # type: ignore[no-untyped-call]
 
 

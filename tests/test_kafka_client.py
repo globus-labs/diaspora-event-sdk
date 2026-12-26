@@ -150,11 +150,11 @@ def test_worker_that_only_has_a_token(
     assert not (tmp_path / 'login').exists()
 
 
-def test_batches_hold_1_mb_by_default() -> None:
+def test_batches_hold_128_kb_by_default() -> None:
     service = _Service()
     service.key = _key(900)
     with kafka_client.KafkaProducer(client=service, **OFFLINE) as producer:
-        assert producer.config['batch_size'] == 1024 * 1024
+        assert producer.config['batch_size'] == 128 * 1024
     with kafka_client.KafkaProducer(
         client=service, batch_size=1000, **OFFLINE
     ) as producer:
