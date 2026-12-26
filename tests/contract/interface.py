@@ -3,6 +3,8 @@
 Haochen changes this file. Agents write the code behind it.
 """
 
+from __future__ import annotations
+
 from typing import Any, Literal, Protocol
 
 import globus_sdk

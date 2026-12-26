@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+The SDK now also runs on Python 3.9. Nothing in your program has to change.
+
 ## 0.6.0
 
 Every SDK before 0.6.0 stops working on the day of this release, because the web service of Octopus changes with it. Upgrade first, on every machine that uses Octopus:
@@ -8,7 +12,7 @@ Every SDK before 0.6.0 stops working on the day of this release, because the web
 pip install -U "diaspora-event-sdk>=0.6"
 ```
 
-If pip fails, use Python 3.10 or later, and remove a pin such as `kafka-python<3`. Without `>=0.6`, pip may install an old SDK instead.
+If pip fails, use Python 3.9 or later, and remove a pin such as `kafka-python<3`. Without `>=0.6`, pip may install an old SDK instead.
 
 Your topics and their records stay. So does your Globus sign-in, unless it comes from SDK 0.4.6 or older. In that case, run `Client()` once in a terminal, and sign in again. Then find the names from your code in the tables. A program that only uses `KafkaConsumer` often needs no change.
 
