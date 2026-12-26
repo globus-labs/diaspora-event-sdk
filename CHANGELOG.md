@@ -12,7 +12,7 @@ If pip fails, use Python 3.10 or later, and remove a pin such as `kafka-python<3
 
 Your topics and their records stay. So does your Globus sign-in, unless it comes from SDK 0.4.6 or older. In that case, run `Client()` once in a terminal, and sign in again. Then find the names from your code in the tables. A program that only uses `KafkaConsumer` often needs no change.
 
-This release also adds namespaces of your own, topics with several partitions, and permissions for other users. The [Octopus Documentation](https://claude.ai/artifact/14swARMreaRy35FJQxDexK#c32797d1-3e01) describes them. The new [tutorials](https://github.com/globus-labs/diaspora-event-sdk/tree/main/tutorials) replace the notebooks that came inside the package.
+This release also adds namespaces of your own, topics with several partitions, and permissions for other users. The [Octopus Documentation](https://claude.ai/artifact/14swARMreaRy35FJQxDexK#d0bdaac2-80ba) describes them. The new [tutorials](https://github.com/globus-labs/diaspora-event-sdk/tree/main/tutorials) replace the notebooks that came inside the package.
 
 ### Installation and imports
 
