@@ -3,7 +3,7 @@
 [![PyPI](https://img.shields.io/pypi/v/diaspora-event-sdk)](https://pypi.org/project/diaspora-event-sdk/)
 [![Tests](https://github.com/globus-labs/diaspora-event-sdk/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/globus-labs/diaspora-event-sdk/actions/workflows/tests.yml)
 
-Octopus is the event fabric of the [Diaspora project](https://diaspora-project.github.io/). It carries events, called records here, between scientific programs, such as the readings of an instrument or the state of a job. One program writes them to a topic in the cloud, which keeps them for at least 7 days. Others read them from anywhere. Apache Kafka stores them.
+Octopus is the event fabric of the [Diaspora project](https://diaspora-project.github.io/). It carries records of events, such as the reading of an instrument or the state of a job, between scientific programs. One program writes them to a topic in the cloud, and others read them from anywhere. A topic keeps each record for at least 7 days. Octopus stores the records in Apache Kafka.
 
 This package is the Python SDK of Octopus. It offers:
 
@@ -41,7 +41,7 @@ If you run it again, it prints one more record. This program works over HTTPS. T
 ## Learn more
 
 - Run the tutorials, which are notebooks: [watch an instrument](https://github.com/globus-labs/diaspora-event-sdk/blob/main/tutorials/1_watch_an_instrument.ipynb), [share the work between workers](https://github.com/globus-labs/diaspora-event-sdk/blob/main/tutorials/2_share_the_work.ipynb), and [follow a job over HTTPS](https://github.com/globus-labs/diaspora-event-sdk/blob/main/tutorials/3_follow_a_job.ipynb).
-- Look up the [methods](https://claude.ai/artifact/14swARMreaRy35FJQxDexK#1d8e2ea6-d83b), and the [HTTP API](https://claude.ai/artifact/14swARMreaRy35FJQxDexK#d0bdaac2-80ba) with its limits and errors, in the [Octopus Documentation](https://claude.ai/artifact/14swARMreaRy35FJQxDexK#c32797d1-3e01).
+- The [Octopus Documentation](https://claude.ai/artifact/14swARMreaRy35FJQxDexK#c32797d1-3e01) describes the [methods](https://claude.ai/artifact/14swARMreaRy35FJQxDexK#1d8e2ea6-d83b), and the [HTTP API](https://claude.ai/artifact/14swARMreaRy35FJQxDexK#d0bdaac2-80ba) with its limits and errors.
 
 ## Acknowledgment
 
