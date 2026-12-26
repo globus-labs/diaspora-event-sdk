@@ -38,8 +38,8 @@ class _TokenProvider(oauth.AbstractTokenProvider):
             except globus_sdk.GlobusError as error:
                 if self.key['expires_at'] <= time.time():
                     time.sleep(1)  # since kafka-python asks again at once
-                    away = isinstance(error, globus_sdk.NetworkError)
-                    if not away and getattr(error, 'http_status', 0) < 500:
+                    answered = not isinstance(error, globus_sdk.NetworkError)
+                    if answered and getattr(error, 'http_status', 0) < 500:
                         raise  # the sign-in has ended
                     # kafka-python only recovers from an error of its own.
                     raise kafka.errors.KafkaConnectionError(error) from error

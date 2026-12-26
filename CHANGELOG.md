@@ -1,11 +1,22 @@
 # Changelog
 
-## 0.6.3
+## 0.7.0
 
-Most programs need no change. If yours catches an error of globus-sdk from `KafkaConsumer.poll()`, read on.
+Most programs need no change. If yours catches errors from `KafkaConsumer.poll()`, read the last point.
 
-- **The Kafka clients go on after an outage of the web service.** In 0.6.0 to 0.6.2, they could stop for good if the service was away when their access key ended. A `KafkaProducer` then failed for every later record. A `KafkaConsumer` no longer noticed changes of the cluster, and stopped without an error when a broker restarted.
-- **During such an outage, a consumer in a group can raise a `kafka.errors.KafkaConnectionError`,** in place of an error of globus-sdk. kafka-python also raises it if a broker is away. Call `poll()` again. If your sign-in has ended, `poll()` still raises `WebAPIError` or `globus_sdk.AuthAPIError`.
+- **Read from a point in time.** `read()` takes `timestamp_ms`, in milliseconds since 1970, and starts at the first record of that time or later. Then go on with the offset that it returns:
+
+  ```python
+  an_hour_ago = int((time.time() - 3600) * 1000)
+  records, offset = client.read('readings', 0, timestamp_ms=an_hour_ago)
+  while records:
+      print([record.value for record in records])
+      records, offset = client.read('readings', 0, offset)
+  ```
+
+- **Choose how long a topic keeps its records.** `create_topic('readings', retention_ms=86_400_000)` keeps them for at least a day. You can choose from an hour to 30 days. The default is still 7 days.
+- **Keep only the last record of each key.** `create_topic('states', cleanup_policy='compact')` keeps it for good. Kafka deletes the older ones after about a day, and only while the topic gets new records. Until then, you still read them. Such a topic refuses records without a key. If you compact an existing topic, its records without a key are deleted too.
+- **The Kafka clients recover from an outage of the web service.** Since 0.6.0, a `KafkaProducer` or `KafkaConsumer` could stop working for good if the service was away when its access key ended. During an outage, `poll()` of a consumer in a group can now raise `kafka.errors.KafkaConnectionError`, in place of an error of globus-sdk. Catch it, and call `poll()` again. If your sign-in has ended, `poll()` still raises `WebAPIError` or `globus_sdk.AuthAPIError`.
 
 ## 0.6.2
 
