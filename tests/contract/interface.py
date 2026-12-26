@@ -69,9 +69,13 @@ class Client(Protocol):
         """Returns the topics that the user may use."""
 
     def create_topic(
-        self, topic: str, num_partitions: int | None = None
+        self,
+        topic: str,
+        num_partitions: int | None = None,
+        retention_ms: int | None = None,
+        cleanup_policy: Literal['delete', 'compact'] | None = None,
     ) -> None:
-        """Creates a topic, or adds partitions to it."""
+        """Creates a topic, or changes its partitions and settings."""
 
     def describe_topic(self, topic: str) -> list[dict[str, int]]:
         """Returns the offsets and the number of records in each partition."""

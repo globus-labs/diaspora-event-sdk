@@ -46,6 +46,16 @@ def test_topics(alice: Client, team: str) -> None:
     assert [t['name'] for t in alice.list_topics()] == [f'{team}.readings']
 
 
+def test_settings_of_a_topic(alice: Client) -> None:
+    alice.create_topic('states', cleanup_policy='compact')
+    alice.create_topic('states', retention_ms=3_600_000)
+    with pytest.raises(diaspora_event_sdk.WebAPIError) as error:
+        alice.produce('states', 'on')  # without a key
+    assert _code(error) == 'INVALID_REQUEST'
+    alice.reset_topic('states')
+    alice.produce('states', 'on')
+
+
 def test_reset_topic(alice: Client, bob: Client) -> None:
     alice.create_topic('readings', num_partitions=2)
     alice.share_topic('readings', bob.subject_openid, 'read')
