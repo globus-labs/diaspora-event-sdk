@@ -97,6 +97,16 @@ def test_new_partition_takes_records_at_once(client: Client, name: str) -> None:
     assert place == {'partition': 2, 'offset': 0}
 
 
+def test_compacted_topic(client: Client, name: str) -> None:
+    client.create_topic(name)
+    client.create_topic(name, retention_ms=3_600_000, cleanup_policy='compact')
+    client.produce(name, 'on', key='lab-3')
+    client.produce(name, 'off', key='lab-3')
+    first = client.read(name, 0)[0][0]
+    records, _ = client.read(name, 0, timestamp_ms=first.timestamp + 1)
+    assert [r.value for r in records] == ['off']
+
+
 def test_namespace(client: Client, name: str) -> None:
     client.create_namespace(name)
     topic = f'{name}.readings'

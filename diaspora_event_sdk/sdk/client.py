@@ -166,23 +166,42 @@ class Client(globus_sdk.BaseClient):
         return found
 
     def create_topic(
-        self, topic: str, num_partitions: int | None = None
+        self,
+        topic: str,
+        num_partitions: int | None = None,
+        retention_ms: int | None = None,
+        cleanup_policy: Literal['delete', 'compact'] | None = None,
     ) -> None:
-        """Creates a topic, or adds partitions to it.
+        """Creates a topic, or changes its partitions and settings.
 
-        Without a number, a new topic gets one partition, and an existing topic
-        stays as it is. A topic cannot lose partitions.
+        What is None stays as it is, or gets its default in a new topic.
+
+        Args:
+            topic: The topic to create or change.
+            num_partitions: 1 by default. A topic cannot lose partitions.
+            retention_ms: How long Kafka keeps a record at least, from an hour
+                to 30 days. The default is 7 days, or 604_800_000.
+            cleanup_policy: 'delete' deletes old records, and is the default.
+                'compact' keeps only the last record of each key, for good. It
+                also deletes the records without a key, and refuses new ones.
         """
+        settings = {
+            'num_partitions': num_partitions,
+            'retention_ms': retention_ms,
+            'cleanup_policy': cleanup_policy,
+        }
         self.put(
             f'/topics/{self._full_name(topic)}',
-            data={'num_partitions': num_partitions},
+            # An older service refuses a name that it does not know.
+            data={k: v for k, v in settings.items() if v is not None},
         )
 
     def describe_topic(self, topic: str) -> list[dict[str, int]]:
         """Returns the offsets and the number of records in each partition.
 
         They are partition, earliest, latest and num_records. The next record
-        gets the offset latest.
+        gets the offset latest. num_records also counts records that compaction
+        has deleted.
         """
         reply = self.get(f'/topics/{self._full_name(topic)}')
         found: list[dict[str, int]] = reply['partitions']
@@ -274,8 +293,9 @@ class Client(globus_sdk.BaseClient):
         or a key is bytes, or anything that JSON can hold, which excludes NaN.
         A key that is a str is written as text, and not as JSON.
 
-        Kafka keeps a record for at least 7 days after its timestamp, which is
-        now by default. Put the time of older data into the value.
+        Kafka keeps a record for at least the retention_ms of its topic, counted
+        from its timestamp, which is now by default. Put the time of older data
+        into the value.
         """
         record = {
             'value': value,
@@ -292,7 +312,8 @@ class Client(globus_sdk.BaseClient):
         """Writes records, each a dictionary of produce()'s arguments.
 
         Takes up to 500, and returns the partition and offset of each. If one
-        is not valid, none is written.
+        is not valid, none is written. Only a compacted topic may keep others
+        when it refuses a record without a key.
         """
         body = {'records': [_to_json(**r) for r in records]}
         reply = self.post(

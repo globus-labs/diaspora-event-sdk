@@ -3,7 +3,7 @@
 [![PyPI](https://img.shields.io/pypi/v/diaspora-event-sdk)](https://pypi.org/project/diaspora-event-sdk/)
 [![Tests](https://github.com/globus-labs/diaspora-event-sdk/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/globus-labs/diaspora-event-sdk/actions/workflows/tests.yml)
 
-Octopus is the event fabric of the [Diaspora project](https://diaspora-project.github.io/). It carries records of events, such as the reading of an instrument or the state of a job, between scientific programs. One program writes them to a topic in the cloud, and others read them from anywhere. A topic keeps each record for at least 7 days. Octopus stores the records in Apache Kafka.
+Octopus is the event fabric of the [Diaspora project](https://diaspora-project.github.io/). It carries records of events, such as the reading of an instrument or the state of a job, between scientific programs. One program writes them to a topic in the cloud, and others read them from anywhere. A topic keeps each record for at least 7 days, unless its owner chooses otherwise. Octopus stores the records in Apache Kafka.
 
 This package is the Python SDK of Octopus. It offers:
 
