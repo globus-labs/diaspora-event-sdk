@@ -12,6 +12,7 @@ import botocore.awsrequest  # type: ignore[import-untyped]
 import botocore.credentials  # type: ignore[import-untyped]
 import globus_sdk
 import kafka.codec
+import kafka.errors
 import pytest
 import responses
 
@@ -110,13 +111,30 @@ def test_token_provider_without_the_service(
     assert (service.calls, pauses) == (2, [])
 
     key['expires_at'] -= 10
-    with pytest.raises(globus_sdk.NetworkError):
+    with pytest.raises(kafka.errors.NodeNotReadyError, match='No answer'):
         provider.token()
     assert (service.calls, pauses) == (3, [1])
 
     service.key = _key(900)
     provider.token()
     assert provider.key == service.key
+
+
+@responses.activate
+@pytest.mark.parametrize(
+    ('status', 'error'),
+    [(502, kafka.errors.NodeNotReadyError), (401, client.WebAPIError)],
+)
+def test_token_provider_with_a_service_that_refuses(
+    status: int, error: type[Exception], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(time, 'sleep', lambda _: None)
+    worker = client.Client(authorizer=globus_sdk.AccessTokenAuthorizer('token'))
+    responses.post(f'{worker.base_url}/key', json=_key(0))
+    responses.post(f'{worker.base_url}/key', status=status)
+    provider = kafka_client._TokenProvider(worker.create_key)
+    with pytest.raises(error, match=str(status)):
+        provider.token()
 
 
 @pytest.mark.filterwarnings('error::pytest.PytestUnraisableExceptionWarning')

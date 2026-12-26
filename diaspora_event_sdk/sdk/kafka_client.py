@@ -9,6 +9,7 @@ from typing import Any
 
 import globus_sdk
 import kafka
+import kafka.errors
 import kafka.serializer.json
 from kafka.net.sasl import msk, oauth
 
@@ -34,10 +35,14 @@ class _TokenProvider(oauth.AbstractTokenProvider):
         if self.key['expires_at'] - time.time() < _RENEW_SECONDS:
             try:
                 self.key = self._create_key()
-            except globus_sdk.GlobusError:
+            except globus_sdk.GlobusError as error:
                 if self.key['expires_at'] <= time.time():
                     time.sleep(1)  # since kafka-python asks again at once
-                    raise
+                    answered = not isinstance(error, globus_sdk.NetworkError)
+                    if answered and getattr(error, 'http_status', 0) < 500:
+                        raise  # the sign-in has ended
+                    # kafka-python tries again only after an error of its own.
+                    raise kafka.errors.NodeNotReadyError(error) from error
         return _msk_token(self.key)
 
 
