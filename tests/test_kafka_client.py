@@ -2,6 +2,7 @@
 
 import base64
 import datetime as dt
+import pathlib
 import time
 import urllib.parse
 from typing import Any
@@ -10,9 +11,14 @@ import botocore.auth  # type: ignore[import-untyped]
 import botocore.awsrequest  # type: ignore[import-untyped]
 import botocore.credentials  # type: ignore[import-untyped]
 import globus_sdk
+import kafka.codec
 import pytest
+import responses
 
 from diaspora_event_sdk.sdk import client, kafka_client
+
+# With these, a Kafka client starts without a Kafka.
+OFFLINE = {'bootstrap_servers': '127.0.0.1:9', 'api_version': (3, 8)}
 
 
 def _key(seconds: float) -> dict[str, Any]:
@@ -122,3 +128,38 @@ def test_failed_start_raises_one_error(
         kafka_client.KafkaProducer()
     with pytest.raises(TypeError):
         kafka_client.KafkaProducer('topic')  # type: ignore[call-arg]
+
+
+@responses.activate
+@pytest.mark.parametrize(
+    'kind', [kafka_client.KafkaProducer, kafka_client.KafkaConsumer]
+)
+def test_worker_that_only_has_a_token(
+    kind: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    monkeypatch.setenv('DIASPORA_USER_DIR', str(tmp_path / 'login'))
+    worker = client.Client(authorizer=globus_sdk.AccessTokenAuthorizer('token'))
+    with_token = responses.matchers.header_matcher(
+        {'Authorization': 'Bearer token'}
+    )
+    url = f'{worker.base_url}/key'
+    responses.post(url, json=_key(10), match=[with_token])
+    with kind(client=worker, **OFFLINE) as opened:
+        opened.config['sasl_oauth_token_provider'].token()
+    responses.assert_call_count(url, 2)  # to start, and to renew the key
+    assert not (tmp_path / 'login').exists()
+
+
+def test_batches_hold_128_kb_by_default() -> None:
+    service = _Service()
+    service.key = _key(900)
+    with kafka_client.KafkaProducer(client=service, **OFFLINE) as producer:
+        assert producer.config['batch_size'] == 128 * 1024
+    with kafka_client.KafkaProducer(
+        client=service, batch_size=1000, **OFFLINE
+    ) as producer:
+        assert producer.config['batch_size'] == 1000
+
+
+def test_zstd_is_installed() -> None:
+    assert kafka.codec.has_zstd()
