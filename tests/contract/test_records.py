@@ -76,6 +76,18 @@ def test_batch_and_offsets(alice: Client) -> None:
     assert alice.read('readings', 0, 'latest') == ([], 3)
 
 
+def test_read_from_a_time(alice: Client) -> None:
+    alice.create_topic('readings')
+    now = int(time.time() * 1000)
+    for i in range(3):
+        alice.produce('readings', i, timestamp_ms=now + i)
+    records, next_offset = alice.read('readings', 0, timestamp_ms=now + 1)
+    assert ([r.value for r in records], next_offset) == ([1, 2], 3)
+    assert alice.read('readings', 0, timestamp_ms=now + 3) == ([], 3)
+    # An offset counts more, so a loop can repeat the time.
+    assert alice.read('readings', 0, 3, timestamp_ms=now) == ([], 3)
+
+
 def test_first_program_of_the_documentation() -> None:
     client = Client()  # signs in with the client secret, as KafkaProducer does
     topic = f'{client.namespace}.readings'
