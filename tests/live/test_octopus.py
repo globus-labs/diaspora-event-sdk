@@ -178,4 +178,4 @@ def test_clients_go_on_with_a_new_key(client: Client, name: str) -> None:
             offset = producer.send(topic, 1).get(60).offset
             assert next(consumer).offset == offset
             time.sleep(1)
-        assert all(p.key != f for p, f in zip(providers, first, strict=True))
+        assert all(p.key != f for p, f in zip(providers, first))

@@ -93,11 +93,13 @@ def test_delete_user(alice: Client, bob: Client, team: str) -> None:
     alice.create_topic('readings')
     alice.share_namespace(alice.namespace, bob.subject_openid, 'read')
     bob.create_topic('mine')
-    bob.share_topic('mine', alice.subject_openid, 'write')
+    bob.share_namespace(bob.namespace, alice.subject_openid, 'write')
     alice.delete_user()
-    default = {'name': alice.namespace, 'access': 'owner'}
-    assert alice.list_namespaces() == [default]
-    assert alice.list_namespace_permissions(alice.namespace) == []
     # What others share stays.
+    assert {n['name']: n['access'] for n in alice.list_namespaces()} == {
+        alice.namespace: 'owner',
+        bob.namespace: 'write',
+    }
+    assert alice.list_namespace_permissions(alice.namespace) == []
     shared = [f'{bob.namespace}.mine']
     assert [t['name'] for t in alice.list_topics()] == shared

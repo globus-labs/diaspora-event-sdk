@@ -47,6 +47,7 @@ def test_record_over_http(alice: Client) -> None:
         ({'t': 1}, 'string', '{"t": 1}'),
         ({'t': 1}, 'binary', b'{"t": 1}'),
         ('text', 'json', 'text'),
+        ('text', 'string', '"text"'),
         (None, 'json', None),
         (b'\xff', 'json', b'\xff'),
         (b'hello', 'json', 'hello'),

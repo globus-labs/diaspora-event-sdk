@@ -19,7 +19,7 @@ This package is the Python SDK of Octopus. It offers:
 pip install -U "diaspora-event-sdk>=0.6"
 ```
 
-You need Python 3.10 or later. Releases before 0.6 no longer work. The [changelog](https://github.com/globus-labs/diaspora-event-sdk/blob/main/CHANGELOG.md) says what to change in your program.
+You need Python 3.9 or later. Releases before 0.6 no longer work. The [changelog](https://github.com/globus-labs/diaspora-event-sdk/blob/main/CHANGELOG.md) says what to change in your program.
 
 ## First program
 

@@ -1,5 +1,7 @@
 """The Client, which calls the web service of Octopus."""
 
+from __future__ import annotations
+
 import base64
 import copy
 import functools
