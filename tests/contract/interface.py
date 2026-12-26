@@ -132,6 +132,7 @@ class Client(Protocol):
         offset: int | Literal['earliest', 'latest'] = 'earliest',
         timeout_ms: int = 0,
         value_format: Literal['json', 'string', 'binary'] = 'json',
+        timestamp_ms: int | None = None,
     ) -> tuple[list[fetcher.ConsumerRecord], int]:
         """Returns records from one partition, and the offset to read next."""
 

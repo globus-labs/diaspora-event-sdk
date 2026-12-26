@@ -311,6 +311,7 @@ class Client(globus_sdk.BaseClient):
         offset: int | Literal['earliest', 'latest'] = 'earliest',
         timeout_ms: int = 0,
         value_format: Literal['json', 'string', 'binary'] = 'json',
+        timestamp_ms: int | None = None,
     ) -> tuple[list[fetcher.ConsumerRecord], int]:
         """Returns records from one partition, and the offset to read next.
 
@@ -326,6 +327,8 @@ class Client(globus_sdk.BaseClient):
             timeout_ms: How long to wait for a first record, up to 10,000.
             value_format: Whether values are JSON, text or bytes. A value that
                 does not fit comes back like a key.
+            timestamp_ms: Starts at the first record of this time or later, or
+                else at the end. It counts only if offset is not a number.
         """
         topic = self._full_name(topic)
         reply = self.get(
@@ -334,6 +337,7 @@ class Client(globus_sdk.BaseClient):
                 'offset': offset,
                 'timeout_ms': timeout_ms,
                 'value_format': value_format,
+                'timestamp': timestamp_ms,
             },
         )
         records = [_to_record(topic, partition, r) for r in reply['records']]
