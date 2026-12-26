@@ -11,8 +11,9 @@ requires-python = ">=3.9"
 dynamic = ["version"]
 dependencies = [
     "globus-sdk>=4.4,<5",
-    # Without crc32c, a record of 1 MB takes 90 ms in place of 2.
-    "kafka-python[crc32c]>=3.0.13,<4",
+    # Without crc32c, a record of 1 MB takes 90 ms in place of 2. Without zstd,
+    # a consumer cannot read records that are compressed with it.
+    "kafka-python[crc32c,zstd]>=3.0.13,<4",
 ]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
