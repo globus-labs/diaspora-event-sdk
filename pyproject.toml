@@ -27,7 +27,7 @@ classifiers = [
 ]
 
 [project.urls]
-Documentation = "https://claude.ai/artifact/14swARMreaRy35FJQxDexK"
+Documentation = "https://claude.ai/artifact/14swARMreaRy35FJQxDexK#c32797d1-3e01"
 Repository = "https://github.com/globus-labs/diaspora-event-sdk"
 Changelog = "https://github.com/globus-labs/diaspora-event-sdk/blob/main/CHANGELOG.md"
 

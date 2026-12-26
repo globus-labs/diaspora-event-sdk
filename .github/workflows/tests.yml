@@ -87,6 +87,8 @@ jobs:
     env:
       DIASPORA_SDK_CLIENT_ID: ${{ secrets.DIASPORA_SDK_CLIENT_ID }}
       DIASPORA_SDK_CLIENT_SECRET: ${{ secrets.DIASPORA_SDK_CLIENT_SECRET }}
+      DIASPORA_SDK_CLIENT_ID_2: ${{ secrets.DIASPORA_SDK_CLIENT_ID_2 }}
+      DIASPORA_SDK_CLIENT_SECRET_2: ${{ secrets.DIASPORA_SDK_CLIENT_SECRET_2 }}
     steps:
       - uses: actions/checkout@v7
 
