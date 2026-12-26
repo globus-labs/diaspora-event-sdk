@@ -66,9 +66,9 @@ def _msk_token(key: dict[str, Any]) -> str:
     return base64.urlsafe_b64encode(url.encode()).decode().rstrip('=')
 
 
-def _sign_in_config() -> dict[str, Any]:
+def _sign_in_config(user: Any) -> dict[str, Any]:
     """Returns the arguments that sign a client of kafka-python in."""
-    provider = _TokenProvider(client.Client().create_key)
+    provider = _TokenProvider((user or client.Client()).create_key)
     return {
         'bootstrap_servers': provider.key['bootstrap_servers'],
         'security_protocol': 'SASL_SSL',
@@ -78,7 +78,7 @@ def _sign_in_config() -> dict[str, Any]:
 
 
 class KafkaProducer(kafka.KafkaProducer):
-    """kafka-python's KafkaProducer, signed in as the user of Client().
+    """kafka-python's KafkaProducer, signed in to Octopus.
 
     It takes the same arguments, and has the same methods. Values are written
     as JSON, unless you pass a value_serializer. With value_serializer=None,
@@ -87,6 +87,11 @@ class KafkaProducer(kafka.KafkaProducer):
         with KafkaProducer() as producer:
             producer.send('ns-456789abcdef.readings', {'t': 21.5})
 
+    It signs in as the user of client, which is a new Client() by default.
+
+    Records that wait for the network go out together, in batches of up to
+    128 kB unless you pass a batch_size. A single record goes out at once.
+
     Make it in the process that uses it, since it does not survive a fork.
     """
 
@@ -94,14 +99,20 @@ class KafkaProducer(kafka.KafkaProducer):
     # closes the producer even then, and close() reads its config.
     config = kafka.KafkaProducer.DEFAULT_CONFIG
 
-    def __init__(self, **configs: Any) -> None:
-        defaults = _sign_in_config()
+    # client is a Client, but with that type, mypy would refuse
+    # KafkaProducer(**settings).
+    def __init__(self, *, client: Any = None, **configs: Any) -> None:
+        defaults = _sign_in_config(client)
         defaults['value_serializer'] = kafka.serializer.json.JsonSerializer()
+        # kafka-python sends one batch of a partition, and waits for the answer.
+        # Its own 16 kB are slow far from AWS. But a batch fails as a whole, so
+        # a larger one loses more records if the network is slow or away.
+        defaults['batch_size'] = 128 * 1024
         super().__init__(**defaults | configs)  # type: ignore[no-untyped-call]
 
 
 class KafkaConsumer(kafka.KafkaConsumer):
-    """kafka-python's KafkaConsumer, signed in as the user of Client().
+    """kafka-python's KafkaConsumer, signed in to Octopus.
 
     It takes the same arguments, and has the same methods. Topics and groups go
     by their full names:
@@ -114,8 +125,12 @@ class KafkaConsumer(kafka.KafkaConsumer):
             for record in consumer:
                 print(json.loads(record.value))
 
+    It signs in as the user of client, which is a new Client() by default.
+
     Make it in the process that uses it, since it does not survive a fork.
     """
 
-    def __init__(self, *topics: str, **configs: Any) -> None:
-        super().__init__(*topics, **_sign_in_config() | configs)  # type: ignore[no-untyped-call]
+    def __init__(
+        self, *topics: str, client: Any = None, **configs: Any
+    ) -> None:
+        super().__init__(*topics, **_sign_in_config(client) | configs)  # type: ignore[no-untyped-call]
