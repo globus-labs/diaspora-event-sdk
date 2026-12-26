@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.3
+
+Most programs need no change. If yours catches an error of globus-sdk from `KafkaConsumer.poll()`, read on.
+
+- **The Kafka clients go on after an outage of the web service.** In 0.6.0 to 0.6.2, they could stop for good if the service was away when their access key ended. A `KafkaProducer` then failed for every later record. A `KafkaConsumer` no longer noticed changes of the cluster, and stopped without an error when a broker restarted.
+- **During such an outage, a consumer in a group can raise a `kafka.errors.KafkaConnectionError`,** in place of an error of globus-sdk. kafka-python also raises it if a broker is away. Call `poll()` again. If your sign-in has ended, `poll()` still raises `WebAPIError` or `globus_sdk.AuthAPIError`.
+
 ## 0.6.2
 
 Most programs need no change. If yours runs on a slow or unreliable network, read the first point.
