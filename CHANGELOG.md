@@ -2,9 +2,11 @@
 
 ## 0.6.2
 
-Only a program on a slow network has to change.
+Nothing in your program has to change.
 
-- **`KafkaProducer` writes faster.** It sends up to 1 MB at a time to a partition, in place of 16 kB. Near AWS, a program writes 26 MB/s in place of 5, and from 40 ms away 2 MB/s in place of 0.4. A single record still goes out at once. If your network uploads less than 5 Mbit/s, pass `KafkaProducer(batch_size=16384)`, which is the old size. Otherwise records can fail with a `KafkaTimeoutError` when a program writes more than the network carries.
+- **`KafkaProducer` writes about four times as fast** with the default settings, near AWS and far away. It sends up to 128 kB at a time to a partition, in place of 16 kB. A single record still goes out at once. The size is a compromise, because kafka-python gives up a batch as a whole if the network is away for too long:
+  - `KafkaProducer(batch_size=1024 * 1024)` is faster still, if your program writes many MB per second over a steady network. But if the network is slow, or away for more than a minute, you can lose most of the records that wait.
+  - `KafkaProducer(batch_size=16384)`, the old size, loses the fewest records then. Use it also if you upload less than 2 Mbit/s and write to more than 10 partitions.
 - **`KafkaProducer` and `KafkaConsumer` take a `client`,** and sign in as its user. A worker that only has a [token](https://claude.ai/artifact/14swARMreaRy35FJQxDexK#1d8e2ea6-d83b) can now use them:
 
   ```python
@@ -12,7 +14,7 @@ Only a program on a slow network has to change.
   producer = KafkaProducer(client=client)
   ```
 
-- **The SDK installs the package for `zstd`.** With `KafkaProducer(compression_type='zstd')`, records are smaller, and a program 40 ms away writes 6 MB/s. By default, records are still not compressed. A `KafkaConsumer` of an older SDK cannot read records written with `compression_type='zstd'`, and fails with an `UnsupportedCodecError`. So first upgrade every program that reads them. `Client.read()` needs no upgrade.
+- **The SDK installs the package for `zstd`.** With `KafkaProducer(compression_type='zstd')`, JSON records take about a quarter of the space, and a program far from AWS writes twice as fast. By default, records are still not compressed. A `KafkaConsumer` of an older SDK cannot read compressed records, and fails with an `UnsupportedCodecError`. So first upgrade every program that reads them. `Client.read()` needs no upgrade.
 
 ## 0.6.1
 
