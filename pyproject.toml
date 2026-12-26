@@ -48,9 +48,6 @@ version = { attr = "diaspora_event_sdk.version.__version__" }
 [tool.setuptools.packages.find]
 include = ["diaspora_event_sdk*"]
 
-[tool.setuptools.package-data]
-diaspora_event_sdk = ["py.typed"]
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [
@@ -62,7 +59,6 @@ addopts = ["-m", "not live"]
 # Google's style guide, https://google.github.io/styleguide/pyguide.html
 [tool.ruff]
 line-length = 80
-target-version = "py310"
 
 [tool.ruff.format]
 quote-style = "single"
@@ -77,9 +73,6 @@ ignore = ["D107"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
-
-[tool.ruff.lint.isort]
-known-first-party = ["diaspora_event_sdk", "tests"]
 
 # The guide imports modules, and not the names inside them. Ruff can check
 # only the modules listed here.
@@ -99,4 +92,3 @@ untyped_calls_exclude = ["kafka"]
 [[tool.mypy.overrides]]
 module = "kafka.*"
 follow_untyped_imports = true
-ignore_errors = true

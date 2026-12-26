@@ -80,7 +80,6 @@ jobs:
 
   # These tests use the real AWS and Globus, and need the repository's secrets.
   live:
-    name: live
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
